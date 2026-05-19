@@ -1,6 +1,6 @@
 # Deployment Guide
 
-This project is a Node web app. Do not deploy it as a static site, because the camera matchmaking, Google sign-in callback, ELO, leaderboard, and WebRTC signaling all run through `server.js`.
+Maxx Me is a Node web app. Do not deploy it as a static site, because the camera matchmaking, Google sign-in callback, ELO, leaderboard, and WebRTC signaling all run through `server.js`.
 
 The easiest beginner setup is:
 
@@ -119,6 +119,23 @@ After deploy:
 4. Open the same site in a second browser or another device.
 5. Queue both clients and confirm a match starts.
 6. Test Google account claim.
+
+## 8. Update The Live Website
+
+If Render is connected to GitHub:
+
+1. Upload or push the changed files to your GitHub repository.
+2. Wait for Render to start a new deploy automatically.
+3. If it does not start, open Render, select the Maxx Me service, then click Manual Deploy.
+4. After deploy finishes, open your domain and hard refresh the page.
+
+If you uploaded files through the GitHub website:
+
+1. Open the repository on GitHub.
+2. Click Add file, then Upload files.
+3. Drag in the changed files from this folder.
+4. Click Commit changes.
+5. Wait for Render to redeploy.
 
 ## Production Notes
 

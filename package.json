@@ -1,8 +1,8 @@
 {
-  "name": "omoggle-arena",
+  "name": "maxx-me",
   "version": "1.0.0",
   "private": true,
-  "description": "Playable Omoggle-style ranked video arena with camera check, matchmaking, WebRTC, AI scan scoring, and ELO.",
+  "description": "Playable Maxx Me ranked video arena with camera check, matchmaking, WebRTC, AI scan scoring, and ELO.",
   "scripts": {
     "start": "node server.js",
     "check": "node --check server.js && node --check script.js"

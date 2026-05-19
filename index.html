@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Omoggle Arena</title>
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <title>Maxx Me</title>
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
   <main class="page-shell">
@@ -31,10 +31,10 @@
     <section class="view hero is-active main-menu" id="home-view" aria-labelledby="site-title">
       <div class="menu-shell">
         <p class="season-badge">Season 1</p>
-        <h1 id="site-title">OMOGGLE</h1>
+        <h1 id="site-title">MAXX ME</h1>
         <p class="privacy-note">
           <span aria-hidden="true">&#9888;&#65039;</span>
-          Omoggle does not sell, store, or use your face to train AI models.
+          Maxx Me does not sell, store, or use your face to train AI models.
           <a href="#" aria-label="Read the privacy policy">Read the Privacy Policy</a>
           to learn more.
         </p>
@@ -43,7 +43,7 @@
           <button class="mode-card arena-mode" id="enter-arena" type="button">
             <span class="online-pill" aria-label="Current users online">
               <span></span>
-              <strong id="online-count">1.9K</strong>
+              <strong id="online-count">0</strong>
               online
             </span>
             <span class="mode-icon swords" aria-hidden="true">&#9876;&#65039;</span>
@@ -77,18 +77,18 @@
         </section>
 
         <div class="pro-strip">
-          <span>Omoggle Pro</span>
-          <strong>Skip players in arena · mogging practice range · Discord VIP role</strong>
+          <span>Maxx Me Pro</span>
+          <strong>Skip players in arena &middot; face scan practice range &middot; Discord VIP role</strong>
           <button type="button">View Pro</button>
         </div>
 
         <section class="social-grid" aria-label="Community links">
           <a class="social-card" href="https://discord.com" target="_blank" rel="noreferrer"><span class="discord-icon action-icon"></span><strong>Discord</strong><small>Join the Discord</small></a>
-          <a class="social-card" href="https://www.tiktok.com" target="_blank" rel="noreferrer"><span class="social-dot">♪</span><strong>TikTok</strong><small>Follow Omoggle</small></a>
-          <a class="social-card" href="https://www.instagram.com" target="_blank" rel="noreferrer"><span class="social-dot">◎</span><strong>Instagram</strong><small>Follow Omoggle</small></a>
-          <a class="social-card" href="https://www.reddit.com" target="_blank" rel="noreferrer"><span class="social-dot">●</span><strong>Reddit</strong><small>Follow Omoggle</small></a>
-          <a class="social-card" href="https://www.youtube.com" target="_blank" rel="noreferrer"><span class="social-dot">▶</span><strong>YouTube</strong><small>Follow Omoggle</small></a>
-          <a class="social-card" href="https://x.com" target="_blank" rel="noreferrer"><span class="social-dot">X</span><strong>X / Twitter</strong><small>Follow Omoggle</small></a>
+          <a class="social-card" href="https://www.tiktok.com" target="_blank" rel="noreferrer"><span class="social-dot">T</span><strong>TikTok</strong><small>Follow Maxx Me</small></a>
+          <a class="social-card" href="https://www.instagram.com" target="_blank" rel="noreferrer"><span class="social-dot">IG</span><strong>Instagram</strong><small>Follow Maxx Me</small></a>
+          <a class="social-card" href="https://www.reddit.com" target="_blank" rel="noreferrer"><span class="social-dot">R</span><strong>Reddit</strong><small>Follow Maxx Me</small></a>
+          <a class="social-card" href="https://www.youtube.com" target="_blank" rel="noreferrer"><span class="social-dot">YT</span><strong>YouTube</strong><small>Follow Maxx Me</small></a>
+          <a class="social-card" href="https://x.com" target="_blank" rel="noreferrer"><span class="social-dot">X</span><strong>X / Twitter</strong><small>Follow Maxx Me</small></a>
         </section>
       </div>
     </section>
@@ -133,7 +133,7 @@
 
           <div class="check-actions">
             <button class="secondary-button" id="retry-camera" type="button">Retry</button>
-            <button class="primary-button" id="challenge-button" type="button">Begin Check</button>
+            <button class="primary-button" id="challenge-button" type="button" hidden>AI Checking</button>
           </div>
         </div>
       </div>
@@ -173,7 +173,7 @@
     <section class="view arena-view" id="arena-view" aria-labelledby="match-title">
       <div class="arena-topline">
         <button class="back-button" data-view="home" type="button">&larr; Lobby</button>
-        <div class="match-clock" id="match-clock">00:10</div>
+        <div class="match-clock" id="match-clock">00:15</div>
         <button class="danger-button" id="report-button" type="button">Report</button>
       </div>
 
@@ -225,13 +225,13 @@
       <div class="match-console">
         <div>
           <p class="kicker">Live Match</p>
-          <h2 id="match-title">Decide The Round</h2>
-          <p id="match-status">Choose the result when the round is clear.</p>
+          <h2 id="match-title">AI Scan Round</h2>
+          <p id="match-status">The round ends automatically after the AI scan.</p>
         </div>
         <div class="match-actions">
-          <button class="primary-button" id="submit-score" type="button">Submit AI Score</button>
-          <button class="danger-button" id="forfeit-round" type="button">Forfeit</button>
-          <button class="secondary-button" id="next-round" type="button">Next</button>
+          <button class="primary-button" id="submit-score" type="button" hidden>Auto AI Score</button>
+          <button class="danger-button" id="forfeit-round" type="button" hidden>Disabled</button>
+          <button class="secondary-button" id="next-round" type="button" disabled>Rematch</button>
         </div>
       </div>
 
@@ -338,6 +338,6 @@
     </form>
   </dialog>
 
-  <script src="script.js?v=7"></script>
+  <script src="script.js?v=9"></script>
 </body>
 </html>

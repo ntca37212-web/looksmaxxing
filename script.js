@@ -1,9 +1,12 @@
-const storageKey = "omoggle-local-state";
-const adultKey = "omoggle-adult-ok";
-const cameraVerifiedKey = "omoggle-camera-verified";
+const storageKey = "maxxme-local-state";
+const adultKey = "maxxme-adult-ok";
+const cameraVerifiedKey = "maxxme-camera-verified";
+const clientIdKey = "maxxme-client-id";
+const matchScanSeconds = 15;
 
 const state = {
   view: "home",
+  clientId: null,
   session: { authenticated: false, user: null },
   profile: {
     name: "Guest",
@@ -17,6 +20,8 @@ const state = {
   cameraReady: false,
   cameraVerified: false,
   challengeStep: 0,
+  challengeRaf: null,
+  challengeEvidence: null,
   queueTimer: null,
   queueProgress: 0,
   queueParticipantId: null,
@@ -26,7 +31,8 @@ const state = {
   signalingTimer: null,
   resultTimer: null,
   matchTimer: null,
-  matchSeconds: 45,
+  matchSeconds: matchScanSeconds,
+  presenceTimer: null,
   localStream: null,
   remoteStream: null,
   ai: null,
@@ -44,7 +50,7 @@ const seedPlayers = [
   { name: "DADDY", region: "CZ", tier: "adam", elo: 28498, appeal: 8.7 },
   { name: "realsertrix", region: "DE", tier: "adam", elo: 27615, appeal: 4.8 },
   { name: "AfricanChad", region: "ZA", tier: "adam", elo: 26004, appeal: 6.4 },
-  { name: "greekmogger", region: "GR", tier: "adam", elo: 23809, appeal: 7.0 },
+  { name: "greekmaxxer", region: "GR", tier: "adam", elo: 23809, appeal: 7.0 },
   { name: "Acne-slayer", region: "NA", tier: "slayer", elo: 22545, appeal: 9.3 },
   { name: "JOSEPH", region: "NA", tier: "slayer", elo: 21403, appeal: 5.8 },
   { name: "UNCLEWANGHAF", region: "NA", tier: "slayer", elo: 21321, appeal: 5.8 },
@@ -55,9 +61,6 @@ const seedPlayers = [
   { name: "SIGMARCEL", region: "EU", tier: "chad", elo: 16013, appeal: 7.6 },
   { name: "TOP10global", region: "NA", tier: "chad", elo: 15587, appeal: 4.5 }
 ];
-
-const onlineCounts = ["1.9K", "2K", "2.1K", "1.8K", "2.2K"];
-let countIndex = 0;
 
 const byId = (id) => document.getElementById(id);
 const els = {
@@ -145,6 +148,48 @@ async function api(path, options = {}) {
   return data;
 }
 
+function getClientId() {
+  let id = localStorage.getItem(clientIdKey);
+  if (!id) {
+    id = crypto.randomUUID ? crypto.randomUUID() : `client-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    localStorage.setItem(clientIdKey, id);
+  }
+  return id;
+}
+
+function formatOnlineCount(count) {
+  const safeCount = Math.max(0, Number(count || 0));
+  return safeCount >= 1000 ? `${(safeCount / 1000).toFixed(1)}K` : String(safeCount);
+}
+
+async function updatePresence() {
+  if (!state.clientId) return;
+  try {
+    const stats = await api("/api/presence", {
+      method: "POST",
+      body: {
+        clientId: state.clientId,
+        view: state.view,
+        matchId: state.match?.id || ""
+      }
+    });
+    els.onlineCount.textContent = formatOnlineCount(stats.online);
+  } catch {
+    try {
+      const stats = await api("/api/stats");
+      els.onlineCount.textContent = formatOnlineCount(stats.online);
+    } catch {
+      els.onlineCount.textContent = "0";
+    }
+  }
+}
+
+function startPresenceHeartbeat() {
+  updatePresence();
+  if (state.presenceTimer) clearInterval(state.presenceTimer);
+  state.presenceTimer = setInterval(updatePresence, 10000);
+}
+
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
@@ -189,6 +234,7 @@ function showView(view) {
   if (view !== "arena") cleanupPeer();
   if (view !== "queue") stopQueue();
   if (!["camera", "arena", "queue", "home"].includes(view)) stopCamera();
+  updatePresence();
 }
 
 function updateProfileUi() {
@@ -231,36 +277,48 @@ function enforceCameraGate() {
   showView("camera");
   els.cameraExit.hidden = true;
   els.cameraPlaceholderText.textContent = "Camera check required";
-  els.cameraStatus.textContent = "Complete the camera check to unlock the main menu.";
-  els.challengeButton.textContent = "Start Camera Check";
+  els.retryCamera.hidden = true;
+  els.challengeButton.hidden = true;
+  els.cameraStatus.textContent = "AI will unlock the menu after it sees align, blink, and head turn.";
+  startCameraCheck();
 }
 
 function showCameraBlocked(message) {
+  stopCameraChallenge();
   state.cameraReady = false;
   els.cameraPlaceholder.hidden = false;
   els.permissionHelp.hidden = false;
+  els.retryCamera.hidden = false;
+  els.challengeButton.hidden = true;
   els.cameraPlaceholderText.textContent = "Camera access is blocked";
   els.cameraStatus.textContent = message || "Your browser is refusing to re-ask for camera permission for this site. Enable camera access to unlock the menu.";
-  els.challengeButton.textContent = "Start Camera Check";
 }
 
-async function startCameraCheck() {
-  showView("camera");
+async function startCameraCheck({ requireVerification = true } = {}) {
+  if (requireVerification) showView("camera");
+  stopCameraChallenge();
   state.challengeStep = 0;
+  state.challengeEvidence = {
+    alignedFrames: 0,
+    seenOpenEyes: false,
+    blinkFrames: 0,
+    turnFrames: 0
+  };
   updateChallenge();
   els.permissionHelp.hidden = true;
   els.cameraPlaceholder.hidden = false;
+  els.retryCamera.hidden = true;
+  els.challengeButton.hidden = true;
   els.cameraPlaceholderText.textContent = "Loading camera check";
   els.cameraStatus.textContent = "Requesting camera access...";
-  els.challengeButton.disabled = true;
 
   if (!navigator.mediaDevices?.getUserMedia) {
     showCameraBlocked("Camera access is unavailable in this browser context. Use a browser with camera support to unlock the menu.");
-    els.challengeButton.disabled = false;
     return;
   }
 
   try {
+    if (state.ai === false) state.ai = null;
     state.localStream = await navigator.mediaDevices.getUserMedia({
       video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
       audio: true
@@ -269,17 +327,17 @@ async function startCameraCheck() {
     els.cameraPreview.srcObject = state.localStream;
     els.cameraPlaceholder.hidden = true;
     els.permissionHelp.hidden = true;
-    els.challengeButton.textContent = "Begin Check";
-    els.cameraStatus.textContent = "Camera connected. Complete the short session challenge.";
-    initFaceAi();
+    els.cameraStatus.textContent = requireVerification
+      ? "AI connected. Center your face to begin."
+      : "Camera connected.";
+    if (requireVerification && !state.cameraVerified) startAutoCameraChallenge();
   } catch {
     showCameraBlocked();
-  } finally {
-    els.challengeButton.disabled = false;
   }
 }
 
 function stopCamera() {
+  stopCameraChallenge();
   if (state.localStream) {
     state.localStream.getTracks().forEach((track) => track.stop());
   }
@@ -289,8 +347,12 @@ function stopCamera() {
   els.arenaPlaceholder.hidden = false;
 }
 
+function stopCameraChallenge() {
+  if (state.challengeRaf) cancelAnimationFrame(state.challengeRaf);
+  state.challengeRaf = null;
+}
+
 function updateChallenge() {
-  const labels = ["Align", "Blink", "Turn", "Done"];
   const status = [
     "Center your face in frame.",
     "Blink once to confirm you are live.",
@@ -304,24 +366,142 @@ function updateChallenge() {
   });
 
   els.meterFill.style.width = `${Math.min(state.challengeStep, 4) * 25}%`;
-  els.challengeButton.textContent = state.challengeStep >= 3 ? "Unlock Menu" : labels[state.challengeStep];
+  els.challengeButton.hidden = true;
   if (state.cameraReady) els.cameraStatus.textContent = status[state.challengeStep] || status[0];
 }
 
-function advanceChallenge() {
-  if (!state.cameraReady) {
-    startCameraCheck();
-    return;
-  }
-  if (state.challengeStep >= 3) {
-    state.cameraVerified = true;
-    localStorage.setItem(cameraVerifiedKey, "true");
-    els.cameraExit.hidden = false;
-    showView("home");
-    return;
-  }
-  state.challengeStep += 1;
+function completeCameraCheck() {
+  stopCameraChallenge();
+  state.challengeStep = 3;
+  state.cameraVerified = true;
+  localStorage.setItem(cameraVerifiedKey, "true");
   updateChallenge();
+  els.meterFill.style.width = "100%";
+  els.cameraExit.hidden = false;
+  els.retryCamera.hidden = true;
+  els.cameraStatus.textContent = "AI verification complete. Unlocking menu.";
+  setTimeout(() => {
+    if (state.view === "camera") showView("home");
+  }, 650);
+}
+
+async function getCameraCheckLandmarks() {
+  if (!els.cameraPreview.videoWidth || !els.cameraPreview.videoHeight) {
+    return { modelReady: true, points: null };
+  }
+
+  const ai = await initFaceAi();
+  if (!ai) return { modelReady: false, points: null };
+
+  try {
+    const result = ai.detectForVideo(els.cameraPreview, performance.now());
+    return { modelReady: true, points: result.faceLandmarks?.[0] || null };
+  } catch {
+    return { modelReady: false, points: null };
+  }
+}
+
+function getCheckMetrics(points) {
+  const p = (index) => points[index];
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const forehead = p(10);
+  const chin = p(152);
+  const leftJaw = p(234);
+  const rightJaw = p(454);
+  const nose = p(1);
+  const leftEyeOuter = p(33);
+  const leftEyeInner = p(133);
+  const leftEyeUpper = p(159);
+  const leftEyeLower = p(145);
+  const rightEyeOuter = p(263);
+  const rightEyeInner = p(362);
+  const rightEyeUpper = p(386);
+  const rightEyeLower = p(374);
+
+  if (![forehead, chin, leftJaw, rightJaw, nose, leftEyeOuter, leftEyeInner, leftEyeUpper, leftEyeLower, rightEyeOuter, rightEyeInner, rightEyeUpper, rightEyeLower].every(Boolean)) {
+    return null;
+  }
+
+  const faceWidth = Math.max(0.001, dist(leftJaw, rightJaw));
+  const faceHeight = dist(forehead, chin);
+  const centerOffset = Math.hypot(nose.x - 0.5, nose.y - 0.5);
+  const leftEar = dist(leftEyeUpper, leftEyeLower) / Math.max(0.001, dist(leftEyeOuter, leftEyeInner));
+  const rightEar = dist(rightEyeUpper, rightEyeLower) / Math.max(0.001, dist(rightEyeOuter, rightEyeInner));
+  const eyeOpenRatio = (leftEar + rightEar) / 2;
+  const yaw = (nose.x - ((leftJaw.x + rightJaw.x) / 2)) / faceWidth;
+
+  return {
+    aligned: centerOffset < 0.17 && faceWidth > 0.18 && faceHeight > 0.24,
+    eyesOpen: eyeOpenRatio > 0.18,
+    blink: eyeOpenRatio < 0.13,
+    turned: Math.abs(yaw) > 0.12
+  };
+}
+
+function startAutoCameraChallenge() {
+  stopCameraChallenge();
+  state.challengeEvidence = state.challengeEvidence || {
+    alignedFrames: 0,
+    seenOpenEyes: false,
+    blinkFrames: 0,
+    turnFrames: 0
+  };
+
+  const scan = async () => {
+    if (state.view !== "camera" || state.cameraVerified) return;
+    const { modelReady, points } = await getCameraCheckLandmarks();
+
+    if (!modelReady) {
+      els.retryCamera.hidden = false;
+      els.cameraStatus.textContent = "AI model could not load. Check your connection, then retry.";
+      return;
+    }
+
+    if (!points) {
+      els.cameraStatus.textContent = "AI is looking for a clear face.";
+      state.challengeRaf = requestAnimationFrame(scan);
+      return;
+    }
+
+    const metrics = getCheckMetrics(points);
+    if (!metrics) {
+      els.cameraStatus.textContent = "AI needs your full face and both eyes visible.";
+      state.challengeRaf = requestAnimationFrame(scan);
+      return;
+    }
+
+    const evidence = state.challengeEvidence;
+    if (state.challengeStep === 0) {
+      evidence.alignedFrames = metrics.aligned ? evidence.alignedFrames + 1 : Math.max(0, evidence.alignedFrames - 1);
+      els.meterFill.style.width = `${Math.min(24, evidence.alignedFrames * 2)}%`;
+      els.cameraStatus.textContent = metrics.aligned ? "Hold still while AI confirms alignment." : "Center your face in the frame.";
+      if (evidence.alignedFrames >= 12) {
+        state.challengeStep = 1;
+        updateChallenge();
+      }
+    } else if (state.challengeStep === 1) {
+      if (metrics.eyesOpen) evidence.seenOpenEyes = true;
+      if (evidence.seenOpenEyes && metrics.blink) evidence.blinkFrames += 1;
+      els.meterFill.style.width = `${35 + Math.min(25, evidence.blinkFrames * 12)}%`;
+      els.cameraStatus.textContent = "Blink once. AI is checking that you are live.";
+      if (evidence.blinkFrames >= 2) {
+        state.challengeStep = 2;
+        updateChallenge();
+      }
+    } else if (state.challengeStep === 2) {
+      evidence.turnFrames = metrics.turned ? evidence.turnFrames + 1 : Math.max(0, evidence.turnFrames - 1);
+      els.meterFill.style.width = `${65 + Math.min(30, evidence.turnFrames * 4)}%`;
+      els.cameraStatus.textContent = metrics.turned ? "Head turn detected. Hold for a moment." : "Turn your head slightly left or right.";
+      if (evidence.turnFrames >= 8) {
+        completeCameraCheck();
+        return;
+      }
+    }
+
+    state.challengeRaf = requestAnimationFrame(scan);
+  };
+
+  state.challengeRaf = requestAnimationFrame(scan);
 }
 
 async function startQueue() {
@@ -330,7 +510,7 @@ async function startQueue() {
     return;
   }
   if (!state.localStream) {
-    await startCameraCheck();
+    await startCameraCheck({ requireVerification: false });
     if (!state.localStream) return;
   }
   showView("queue");
@@ -403,13 +583,17 @@ async function startMatch(match) {
   els.remoteScore.textContent = "--";
   els.localDom.textContent = "--";
   els.localFlaw.textContent = "Scanning";
-  els.submitScore.disabled = false;
+  els.submitScore.hidden = true;
+  els.forfeitRound.hidden = true;
+  els.nextRound.hidden = false;
+  els.nextRound.disabled = true;
+  els.nextRound.textContent = "Scanning";
 
   els.arenaPlayerName.textContent = state.profile.name;
   els.arenaPlayerElo.textContent = state.profile.elo;
   els.opponentName.textContent = match.peer.name;
   els.opponentElo.textContent = match.peer.elo;
-  els.matchStatus.textContent = match.peer.bot ? "Practice opponent loaded. Scan starts now." : "Connecting cameras with WebRTC...";
+  els.matchStatus.textContent = match.peer.bot ? "Practice opponent loaded. 15 second AI scan starts now." : "Connecting cameras with WebRTC...";
   els.chatLog.innerHTML = "<p><strong>System</strong> Match connected. Keep it clean.</p>";
 
   if (state.localStream) {
@@ -570,7 +754,7 @@ function startScoringLoop() {
   const startedAt = performance.now();
   state.scoreSamples = [];
   els.localScore.textContent = "...";
-  els.matchStatus.textContent = "AI face rating is sampling local landmarks for 10 seconds.";
+  els.matchStatus.textContent = `AI face rating is sampling local landmarks for ${matchScanSeconds} seconds.`;
 
   const sample = async () => {
     if (state.view !== "arena" || state.scoreSubmitted) return;
@@ -581,7 +765,7 @@ function startScoringLoop() {
       const average = averageScore(state.scoreSamples);
       els.localScore.textContent = average.toFixed(1);
     }
-    if (elapsed < 10000) {
+    if (elapsed < matchScanSeconds * 1000) {
       requestAnimationFrame(sample);
     } else {
       submitAiScore();
@@ -740,6 +924,8 @@ function handleMatchResult(payload) {
     : result.outcome === "loss"
       ? `Defeat. ${result.eloDelta} ELO.`
       : "Draw recorded.";
+  els.nextRound.disabled = false;
+  els.nextRound.textContent = "Rematch";
 
   if (profile) {
     state.profile = { ...state.profile, ...profile };
@@ -750,7 +936,7 @@ function handleMatchResult(payload) {
 
 function startMatchTimer() {
   stopMatchTimer();
-  state.matchSeconds = 10;
+  state.matchSeconds = matchScanSeconds;
   updateClock();
   state.matchTimer = setInterval(() => {
     state.matchSeconds -= 1;
@@ -915,7 +1101,6 @@ function wireEvents() {
   });
 
   els.retryCamera.addEventListener("click", startCameraCheck);
-  els.challengeButton.addEventListener("click", advanceChallenge);
   els.claimButton.addEventListener("click", openProfile);
   els.claimLeaderboard.addEventListener("click", openProfile);
   els.googleSignin.addEventListener("click", signInWithGoogle);
@@ -923,8 +1108,6 @@ function wireEvents() {
   els.profileForm.addEventListener("submit", saveProfile);
 
   els.nextRound.addEventListener("click", startQueue);
-  els.submitScore.addEventListener("click", () => submitAiScore());
-  els.forfeitRound.addEventListener("click", () => submitAiScore(true));
   els.reportButton.addEventListener("click", () => els.reportDialog.showModal());
 
   els.reportForm.addEventListener("submit", (event) => {
@@ -960,6 +1143,7 @@ function wireEvents() {
 }
 
 async function init() {
+  state.clientId = getClientId();
   loadState();
   await loadSession();
   wireEvents();
@@ -968,11 +1152,8 @@ async function init() {
   renderLeaderboard();
   updateSeasonCountdown();
   enforceCameraGate();
+  startPresenceHeartbeat();
 
-  setInterval(() => {
-    countIndex = (countIndex + 1) % onlineCounts.length;
-    els.onlineCount.textContent = onlineCounts[countIndex];
-  }, 3600);
   setInterval(updateSeasonCountdown, 1000);
 }
 

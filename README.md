@@ -1,6 +1,6 @@
-# Omoggle Arena
+# Maxx Me
 
-Playable local Omoggle-style ranked video arena.
+Playable local Maxx Me ranked video arena.
 
 ## Run
 
@@ -21,11 +21,11 @@ For a full custom-domain setup, see [DEPLOYMENT.md](DEPLOYMENT.md).
 ## Gameplay
 
 1. Confirm the 18+ gate.
-2. Complete the camera check to unlock the menu.
+2. Complete the automatic AI camera check to unlock the menu.
 3. Choose `1v1 Arena`.
 4. If another browser client joins, the server creates a real WebRTC match.
 5. If no one joins after a few seconds, a practice scan bot joins so the site is still playable.
-6. The scan samples local face landmarks, submits a score, compares against the opponent, and calculates ELO.
+6. The 15 second scan samples local face landmarks, auto-submits a score, compares against the opponent, and calculates ELO.
 
 ## Google Claim
 
