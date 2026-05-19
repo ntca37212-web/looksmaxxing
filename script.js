@@ -1,0 +1,979 @@
+const storageKey = "omoggle-local-state";
+const adultKey = "omoggle-adult-ok";
+const cameraVerifiedKey = "omoggle-camera-verified";
+
+const state = {
+  view: "home",
+  session: { authenticated: false, user: null },
+  profile: {
+    name: "Guest",
+    region: "Global",
+    elo: 1200,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    streak: 0
+  },
+  cameraReady: false,
+  cameraVerified: false,
+  challengeStep: 0,
+  queueTimer: null,
+  queueProgress: 0,
+  queueParticipantId: null,
+  match: null,
+  peer: null,
+  dataChannel: null,
+  signalingTimer: null,
+  resultTimer: null,
+  matchTimer: null,
+  matchSeconds: 45,
+  localStream: null,
+  remoteStream: null,
+  ai: null,
+  scoreSamples: [],
+  localScore: null,
+  lastLandmarks: null,
+  scoreSubmitted: false,
+  regionFilter: "global",
+  tierFilter: "adam"
+};
+
+const seedPlayers = [
+  { name: "chuddmaxxed-TikT", region: "US", tier: "adam", elo: 44755, appeal: 9.7 },
+  { name: "Chef_f", region: "DK", tier: "adam", elo: 29535, appeal: 8.9 },
+  { name: "DADDY", region: "CZ", tier: "adam", elo: 28498, appeal: 8.7 },
+  { name: "realsertrix", region: "DE", tier: "adam", elo: 27615, appeal: 4.8 },
+  { name: "AfricanChad", region: "ZA", tier: "adam", elo: 26004, appeal: 6.4 },
+  { name: "greekmogger", region: "GR", tier: "adam", elo: 23809, appeal: 7.0 },
+  { name: "Acne-slayer", region: "NA", tier: "slayer", elo: 22545, appeal: 9.3 },
+  { name: "JOSEPH", region: "NA", tier: "slayer", elo: 21403, appeal: 5.8 },
+  { name: "UNCLEWANGHAF", region: "NA", tier: "slayer", elo: 21321, appeal: 5.8 },
+  { name: "ICEMAN", region: "NA", tier: "slayer", elo: 21152, appeal: 4.7 },
+  { name: "Sumit", region: "EU", tier: "slayer", elo: 18308, appeal: 6.8 },
+  { name: "Angelo", region: "NA", tier: "slayer", elo: 17820, appeal: 7.7 },
+  { name: "ChuddingtonChud", region: "NA", tier: "chad", elo: 17514, appeal: 6.0 },
+  { name: "SIGMARCEL", region: "EU", tier: "chad", elo: 16013, appeal: 7.6 },
+  { name: "TOP10global", region: "NA", tier: "chad", elo: 15587, appeal: 4.5 }
+];
+
+const onlineCounts = ["1.9K", "2K", "2.1K", "1.8K", "2.2K"];
+let countIndex = 0;
+
+const byId = (id) => document.getElementById(id);
+const els = {
+  ageGate: byId("age-gate"),
+  ageEnter: byId("age-enter"),
+  ageExit: byId("age-exit"),
+  onlineCount: byId("online-count"),
+  profileInitial: byId("profile-initial"),
+  profileName: byId("profile-name"),
+  claimButton: byId("claim-button"),
+  claimLeaderboard: byId("claim-leaderboard"),
+  googleSignin: byId("google-signin"),
+  enterArena: byId("enter-arena"),
+  leaderboardButton: byId("leaderboard-button"),
+  cameraPreview: byId("camera-preview"),
+  cameraPlaceholder: byId("camera-placeholder"),
+  cameraPlaceholderText: byId("camera-placeholder-text"),
+  permissionHelp: byId("permission-help"),
+  cameraStatus: byId("camera-status"),
+  cameraExit: byId("camera-exit"),
+  retryCamera: byId("retry-camera"),
+  challengeButton: byId("challenge-button"),
+  menuPlayerName: byId("menu-player-name"),
+  menuRank: byId("menu-rank"),
+  menuElo: byId("menu-elo"),
+  menuRecord: byId("menu-record"),
+  menuStanding: byId("menu-standing"),
+  menuPeak: byId("menu-peak"),
+  menuNextRank: byId("menu-next-rank"),
+  menuRankProgress: byId("menu-rank-progress"),
+  meterFill: byId("meter-fill"),
+  queueFill: byId("queue-fill"),
+  queueStatus: byId("queue-status"),
+  queueGoogle: byId("queue-google"),
+  queueElo: byId("queue-elo"),
+  queueRegion: byId("queue-region"),
+  arenaVideo: byId("arena-video"),
+  arenaPlaceholder: byId("arena-placeholder"),
+  localOverlay: byId("local-overlay"),
+  remoteVideo: byId("remote-video"),
+  arenaPlayerName: byId("arena-player-name"),
+  arenaPlayerElo: byId("arena-player-elo"),
+  opponentAvatar: byId("opponent-avatar"),
+  opponentName: byId("opponent-name"),
+  opponentElo: byId("opponent-elo"),
+  matchClock: byId("match-clock"),
+  matchStatus: byId("match-status"),
+  localScore: byId("local-score"),
+  remoteScore: byId("remote-score"),
+  localDom: byId("local-dom"),
+  localFlaw: byId("local-flaw"),
+  submitScore: byId("submit-score"),
+  forfeitRound: byId("forfeit-round"),
+  nextRound: byId("next-round"),
+  reportButton: byId("report-button"),
+  chatLog: byId("chat-log"),
+  chatForm: byId("chat-form"),
+  chatInput: byId("chat-input"),
+  podium: byId("podium"),
+  rankList: byId("rank-list"),
+  seasonCountdown: byId("season-countdown"),
+  profileDialog: byId("profile-dialog"),
+  profileForm: byId("profile-form"),
+  displayNameInput: byId("display-name-input"),
+  regionInput: byId("region-input"),
+  profileElo: byId("profile-elo"),
+  profileWins: byId("profile-wins"),
+  profileLosses: byId("profile-losses"),
+  reportDialog: byId("report-dialog"),
+  reportForm: byId("report-form")
+};
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    credentials: "same-origin",
+    ...options,
+    body: options.body ? JSON.stringify(options.body) : undefined
+  });
+  const text = await response.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!response.ok) {
+    throw new Error(data?.error || `Request failed: ${response.status}`);
+  }
+  return data;
+}
+
+function loadState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved?.profile) state.profile = { ...state.profile, ...saved.profile };
+    state.cameraVerified = localStorage.getItem(cameraVerifiedKey) === "true";
+  } catch {
+    localStorage.removeItem(storageKey);
+  }
+}
+
+function saveState() {
+  if (state.session.authenticated) return;
+  localStorage.setItem(storageKey, JSON.stringify({ profile: state.profile }));
+}
+
+async function loadSession() {
+  try {
+    const session = await api("/api/session");
+    state.session = session;
+    if (session.authenticated && session.user) {
+      state.profile = {
+        name: session.user.name || "Guest",
+        region: session.user.region || "Global",
+        elo: session.user.elo || 1200,
+        wins: session.user.wins || 0,
+        losses: session.user.losses || 0,
+        draws: session.user.draws || 0,
+        streak: session.user.streak || 0
+      };
+    }
+  } catch {
+    state.session = { authenticated: false, user: null };
+  }
+}
+
+function showView(view) {
+  state.view = view;
+  document.querySelectorAll(".view").forEach((node) => {
+    node.classList.toggle("is-active", node.id === `${view}-view`);
+  });
+
+  if (view !== "arena") cleanupPeer();
+  if (view !== "queue") stopQueue();
+  if (!["camera", "arena", "queue", "home"].includes(view)) stopCamera();
+}
+
+function updateProfileUi() {
+  const initial = state.profile.name.trim().charAt(0).toUpperCase() || "M";
+  const label = state.session.authenticated ? state.profile.name : "Guest";
+  els.profileInitial.textContent = initial;
+  els.profileName.textContent = state.session.authenticated ? label : "Guest";
+  els.claimLeaderboard.textContent = state.session.authenticated ? state.profile.name : "Claim Account";
+  els.googleSignin.textContent = state.session.authenticated ? "Signed In With Google" : "Sign In With Google";
+  els.googleSignin.disabled = state.session.authenticated;
+  els.profileElo.textContent = state.profile.elo;
+  els.profileWins.textContent = state.profile.wins;
+  els.profileLosses.textContent = state.profile.losses;
+  els.arenaPlayerName.textContent = state.profile.name;
+  els.arenaPlayerElo.textContent = state.profile.elo;
+  els.queueElo.textContent = state.profile.elo;
+  els.queueRegion.textContent = state.profile.region;
+  els.menuPlayerName.textContent = state.profile.name;
+  els.menuRank.textContent = getTier(state.profile.elo);
+  els.menuElo.textContent = state.profile.elo;
+  els.menuRecord.textContent = `${state.profile.wins}W - ${state.profile.losses}L`;
+  els.menuStanding.textContent = state.session.authenticated ? "Ranked" : "Unranked";
+  els.menuPeak.textContent = `${Math.max(state.profile.elo, 1200)} ELO`;
+  els.menuNextRank.textContent = state.profile.elo >= 3500 ? "Maxed" : state.profile.elo >= 1800 ? "Chad" : "Slayer";
+  els.menuRankProgress.style.width = `${Math.min(100, Math.max(8, (state.profile.elo % 1800) / 18))}%`;
+  els.displayNameInput.value = state.profile.name === "Guest" ? "" : state.profile.name;
+  els.regionInput.value = state.profile.region;
+}
+
+function setAdultGate() {
+  els.ageGate.hidden = localStorage.getItem(adultKey) === "true";
+}
+
+function enforceCameraGate() {
+  if (localStorage.getItem(adultKey) !== "true") return;
+  if (state.cameraVerified) {
+    showView("home");
+    return;
+  }
+  showView("camera");
+  els.cameraExit.hidden = true;
+  els.cameraPlaceholderText.textContent = "Camera check required";
+  els.cameraStatus.textContent = "Complete the camera check to unlock the main menu.";
+  els.challengeButton.textContent = "Start Camera Check";
+}
+
+function showCameraBlocked(message) {
+  state.cameraReady = false;
+  els.cameraPlaceholder.hidden = false;
+  els.permissionHelp.hidden = false;
+  els.cameraPlaceholderText.textContent = "Camera access is blocked";
+  els.cameraStatus.textContent = message || "Your browser is refusing to re-ask for camera permission for this site. Enable camera access to unlock the menu.";
+  els.challengeButton.textContent = "Start Camera Check";
+}
+
+async function startCameraCheck() {
+  showView("camera");
+  state.challengeStep = 0;
+  updateChallenge();
+  els.permissionHelp.hidden = true;
+  els.cameraPlaceholder.hidden = false;
+  els.cameraPlaceholderText.textContent = "Loading camera check";
+  els.cameraStatus.textContent = "Requesting camera access...";
+  els.challengeButton.disabled = true;
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    showCameraBlocked("Camera access is unavailable in this browser context. Use a browser with camera support to unlock the menu.");
+    els.challengeButton.disabled = false;
+    return;
+  }
+
+  try {
+    state.localStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+      audio: true
+    });
+    state.cameraReady = true;
+    els.cameraPreview.srcObject = state.localStream;
+    els.cameraPlaceholder.hidden = true;
+    els.permissionHelp.hidden = true;
+    els.challengeButton.textContent = "Begin Check";
+    els.cameraStatus.textContent = "Camera connected. Complete the short session challenge.";
+    initFaceAi();
+  } catch {
+    showCameraBlocked();
+  } finally {
+    els.challengeButton.disabled = false;
+  }
+}
+
+function stopCamera() {
+  if (state.localStream) {
+    state.localStream.getTracks().forEach((track) => track.stop());
+  }
+  state.localStream = null;
+  els.cameraPreview.srcObject = null;
+  els.arenaVideo.srcObject = null;
+  els.arenaPlaceholder.hidden = false;
+}
+
+function updateChallenge() {
+  const labels = ["Align", "Blink", "Turn", "Done"];
+  const status = [
+    "Center your face in frame.",
+    "Blink once to confirm you are live.",
+    "Turn your head slightly, then face forward.",
+    "Session gate complete."
+  ];
+
+  document.querySelectorAll(".challenge-steps li").forEach((step, index) => {
+    step.classList.toggle("is-active", index === state.challengeStep);
+    step.classList.toggle("is-done", index < state.challengeStep);
+  });
+
+  els.meterFill.style.width = `${Math.min(state.challengeStep, 4) * 25}%`;
+  els.challengeButton.textContent = state.challengeStep >= 3 ? "Unlock Menu" : labels[state.challengeStep];
+  if (state.cameraReady) els.cameraStatus.textContent = status[state.challengeStep] || status[0];
+}
+
+function advanceChallenge() {
+  if (!state.cameraReady) {
+    startCameraCheck();
+    return;
+  }
+  if (state.challengeStep >= 3) {
+    state.cameraVerified = true;
+    localStorage.setItem(cameraVerifiedKey, "true");
+    els.cameraExit.hidden = false;
+    showView("home");
+    return;
+  }
+  state.challengeStep += 1;
+  updateChallenge();
+}
+
+async function startQueue() {
+  if (!state.cameraVerified) {
+    startCameraCheck();
+    return;
+  }
+  if (!state.localStream) {
+    await startCameraCheck();
+    if (!state.localStream) return;
+  }
+  showView("queue");
+  cleanupPeer();
+  stopQueue();
+  state.queueProgress = 8;
+  els.queueFill.style.width = "8%";
+  els.queueGoogle.classList.toggle("is-visible", !state.session.authenticated);
+  els.queueStatus.textContent = state.session.authenticated
+    ? "Entering ranked matchmaking..."
+    : "Entering guest matchmaking. Claim with Google to save ranked ELO.";
+
+  try {
+    const result = await api("/api/queue", {
+      method: "POST",
+      body: {
+        name: state.profile.name,
+        region: state.profile.region,
+        elo: state.profile.elo,
+        ranked: state.session.authenticated
+      }
+    });
+    state.queueParticipantId = result.participantId;
+    if (result.match) {
+      startMatch(result.match);
+      return;
+    }
+    pollQueue();
+  } catch (error) {
+    els.queueStatus.textContent = error.message;
+  }
+}
+
+function pollQueue() {
+  stopQueue();
+  state.queueTimer = setInterval(async () => {
+    state.queueProgress = Math.min(92, state.queueProgress + 4 + Math.random() * 6);
+    els.queueFill.style.width = `${state.queueProgress}%`;
+    els.queueStatus.textContent = state.queueProgress > 55
+      ? "Waiting for another live user. Practice bot will join if nobody appears."
+      : "Scanning live arena...";
+
+    try {
+      const result = await api(`/api/queue/${state.queueParticipantId}`);
+      if (result.match) {
+        stopQueue();
+        els.queueFill.style.width = "100%";
+        startMatch(result.match);
+      }
+    } catch (error) {
+      stopQueue();
+      els.queueStatus.textContent = error.message;
+    }
+  }, 1000);
+}
+
+function stopQueue() {
+  if (state.queueTimer) clearInterval(state.queueTimer);
+  state.queueTimer = null;
+}
+
+async function startMatch(match) {
+  showView("arena");
+  state.match = match;
+  state.scoreSamples = [];
+  state.localScore = null;
+  state.lastLandmarks = null;
+  state.scoreSubmitted = false;
+  els.localScore.textContent = "--";
+  els.remoteScore.textContent = "--";
+  els.localDom.textContent = "--";
+  els.localFlaw.textContent = "Scanning";
+  els.submitScore.disabled = false;
+
+  els.arenaPlayerName.textContent = state.profile.name;
+  els.arenaPlayerElo.textContent = state.profile.elo;
+  els.opponentName.textContent = match.peer.name;
+  els.opponentElo.textContent = match.peer.elo;
+  els.matchStatus.textContent = match.peer.bot ? "Practice opponent loaded. Scan starts now." : "Connecting cameras with WebRTC...";
+  els.chatLog.innerHTML = "<p><strong>System</strong> Match connected. Keep it clean.</p>";
+
+  if (state.localStream) {
+    els.arenaVideo.srcObject = state.localStream;
+    els.arenaPlaceholder.hidden = true;
+  } else {
+    els.arenaPlaceholder.hidden = false;
+  }
+
+  if (match.peer.bot) {
+    showBotOpponent(match.peer);
+  } else {
+    await setupPeerConnection(match);
+  }
+  startMatchTimer();
+  startScoringLoop();
+}
+
+function showBotOpponent(peer) {
+  els.remoteVideo.classList.remove("is-live");
+  els.opponentAvatar.classList.remove("has-video");
+  els.opponentAvatar.style.background = `
+    linear-gradient(160deg, rgba(72, 217, 255, 0.18), transparent),
+    radial-gradient(circle at 50% 36%, rgba(255, 255, 255, 0.13), transparent 8rem),
+    linear-gradient(135deg, #111827, #1e1230)
+  `;
+  addChatMessage(peer.name, "practice scan engaged");
+}
+
+async function setupPeerConnection(match) {
+  cleanupPeer(false);
+  const peer = new RTCPeerConnection({
+    iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+  });
+  state.peer = peer;
+
+  state.remoteStream = new MediaStream();
+  els.remoteVideo.srcObject = state.remoteStream;
+  els.remoteVideo.classList.remove("is-live");
+  els.opponentAvatar.classList.remove("has-video");
+
+  if (state.localStream) {
+    state.localStream.getTracks().forEach((track) => peer.addTrack(track, state.localStream));
+  }
+
+  peer.ontrack = (event) => {
+    event.streams[0].getTracks().forEach((track) => state.remoteStream.addTrack(track));
+    els.remoteVideo.classList.add("is-live");
+    els.opponentAvatar.classList.add("has-video");
+    els.matchStatus.textContent = "Live cameras connected. AI scoring is sampling your face locally.";
+  };
+
+  peer.onicecandidate = (event) => {
+    if (event.candidate) sendSignal({ type: "candidate", candidate: event.candidate });
+  };
+
+  peer.onconnectionstatechange = () => {
+    if (["failed", "disconnected"].includes(peer.connectionState)) {
+      els.matchStatus.textContent = "Connection dropped. Try the next match.";
+    }
+  };
+
+  if (match.initiator) {
+    const channel = peer.createDataChannel("chat");
+    attachDataChannel(channel);
+    const offer = await peer.createOffer();
+    await peer.setLocalDescription(offer);
+    await sendSignal({ type: "offer", description: peer.localDescription });
+  } else {
+    peer.ondatachannel = (event) => attachDataChannel(event.channel);
+  }
+
+  state.signalingTimer = setInterval(pollSignals, 500);
+}
+
+function attachDataChannel(channel) {
+  state.dataChannel = channel;
+  channel.onopen = () => addChatMessage("System", "Secure peer chat opened.");
+  channel.onmessage = (event) => addChatMessage(state.match?.peer?.name || "Opponent", event.data);
+}
+
+async function sendSignal(payload) {
+  if (!state.match) return;
+  await api("/api/signal", {
+    method: "POST",
+    body: {
+      matchId: state.match.id,
+      participantId: state.match.participantId,
+      payload
+    }
+  });
+}
+
+async function pollSignals() {
+  if (!state.match || !state.peer) return;
+  try {
+    const { signals } = await api(`/api/signal?matchId=${encodeURIComponent(state.match.id)}&participantId=${encodeURIComponent(state.match.participantId)}`);
+    for (const signal of signals) {
+      await handleSignal(signal.payload);
+    }
+  } catch {
+    clearInterval(state.signalingTimer);
+  }
+}
+
+async function handleSignal(payload) {
+  if (!state.peer) return;
+  if (payload.type === "offer") {
+    await state.peer.setRemoteDescription(payload.description);
+    const answer = await state.peer.createAnswer();
+    await state.peer.setLocalDescription(answer);
+    await sendSignal({ type: "answer", description: state.peer.localDescription });
+  } else if (payload.type === "answer") {
+    await state.peer.setRemoteDescription(payload.description);
+  } else if (payload.type === "candidate") {
+    await state.peer.addIceCandidate(payload.candidate);
+  }
+}
+
+function cleanupPeer(stopLocalCamera = false) {
+  if (state.signalingTimer) clearInterval(state.signalingTimer);
+  if (state.resultTimer) clearInterval(state.resultTimer);
+  state.signalingTimer = null;
+  state.resultTimer = null;
+  if (state.dataChannel) state.dataChannel.close();
+  if (state.peer) state.peer.close();
+  state.dataChannel = null;
+  state.peer = null;
+  state.remoteStream = null;
+  els.remoteVideo.srcObject = null;
+  els.remoteVideo.classList.remove("is-live");
+  els.opponentAvatar.classList.remove("has-video");
+  stopMatchTimer();
+  if (stopLocalCamera) stopCamera();
+}
+
+async function initFaceAi() {
+  if (state.ai || state.ai === false) return state.ai;
+  try {
+    const visionModule = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs");
+    const fileset = await visionModule.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm");
+    state.ai = await visionModule.FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: {
+        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
+        delegate: "GPU"
+      },
+      runningMode: "VIDEO",
+      numFaces: 1
+    });
+    return state.ai;
+  } catch {
+    state.ai = false;
+    return false;
+  }
+}
+
+function startScoringLoop() {
+  const startedAt = performance.now();
+  state.scoreSamples = [];
+  els.localScore.textContent = "...";
+  els.matchStatus.textContent = "AI face rating is sampling local landmarks for 10 seconds.";
+
+  const sample = async () => {
+    if (state.view !== "arena" || state.scoreSubmitted) return;
+    const elapsed = performance.now() - startedAt;
+    const score = await getCurrentFaceScore();
+    if (score) {
+      state.scoreSamples.push(score);
+      const average = averageScore(state.scoreSamples);
+      els.localScore.textContent = average.toFixed(1);
+    }
+    if (elapsed < 10000) {
+      requestAnimationFrame(sample);
+    } else {
+      submitAiScore();
+    }
+  };
+  requestAnimationFrame(sample);
+}
+
+async function getCurrentFaceScore() {
+  const video = els.arenaVideo;
+  if (!video.videoWidth || !video.videoHeight) return null;
+  const ai = await initFaceAi();
+  if (!ai) return fallbackCameraScore(video);
+
+  try {
+    const result = ai.detectForVideo(video, performance.now());
+    const landmarks = result.faceLandmarks?.[0];
+    state.lastLandmarks = landmarks || null;
+    drawFaceOverlay(landmarks);
+    return landmarks ? estimateFaceScore(landmarks) : null;
+  } catch {
+    return fallbackCameraScore(video);
+  }
+}
+
+function estimateFaceScore(points) {
+  const p = (index) => points[index];
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+  const forehead = p(10);
+  const chin = p(152);
+  const leftJaw = p(234);
+  const rightJaw = p(454);
+  const nose = p(1);
+  const leftEyeOuter = p(33);
+  const leftEyeInner = p(133);
+  const rightEyeInner = p(362);
+  const rightEyeOuter = p(263);
+  const mouthLeft = p(61);
+  const mouthRight = p(291);
+
+  const faceHeight = dist(forehead, chin);
+  const faceWidth = dist(leftJaw, rightJaw);
+  const symmetry = 1 - clamp(Math.abs(dist(nose, leftJaw) - dist(nose, rightJaw)) / faceWidth, 0, 1);
+  const jaw = clamp((faceWidth / faceHeight - 0.62) / 0.18, 0, 1);
+  const eyeWidth = (dist(leftEyeOuter, leftEyeInner) + dist(rightEyeInner, rightEyeOuter)) / 2;
+  const eyeBalance = 1 - clamp(Math.abs(dist(nose, leftEyeInner) - dist(nose, rightEyeInner)) / faceWidth, 0, 1);
+  const eyeScale = clamp((eyeWidth / faceWidth - 0.105) / 0.055, 0, 1);
+  const mouthBalance = 1 - clamp(Math.abs(dist(nose, mouthLeft) - dist(nose, mouthRight)) / faceWidth, 0, 1);
+  const tilt = 1 - clamp(Math.abs((leftEyeOuter.y - leftEyeInner.y) - (rightEyeInner.y - rightEyeOuter.y)) * 8, 0, 1);
+  const center = 1 - clamp(Math.hypot(nose.x - 0.5, nose.y - 0.5) / 0.32, 0, 1);
+
+  const weighted = (symmetry * 0.27) + (jaw * 0.18) + (eyeBalance * 0.16) + (eyeScale * 0.13) + (mouthBalance * 0.12) + (tilt * 0.08) + (center * 0.06);
+  const score = clamp(1 + weighted * 8.8, 1, 9.9);
+  els.localDom.textContent = symmetry > 0.7 ? "Strong Jaw" : "Balanced";
+  els.localFlaw.textContent = center < 0.52 ? "Re-center" : tilt < 0.72 ? "Tilt" : "None";
+  return score;
+}
+
+function drawFaceOverlay(points) {
+  const canvas = els.localOverlay;
+  const video = els.arenaVideo;
+  if (!canvas || !video.videoWidth || !video.videoHeight) return;
+  const rect = canvas.getBoundingClientRect();
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, Math.floor(rect.width * scale));
+  canvas.height = Math.max(1, Math.floor(rect.height * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.clearRect(0, 0, rect.width, rect.height);
+  if (!points) return;
+  ctx.strokeStyle = "rgba(57, 255, 134, 0.78)";
+  ctx.fillStyle = "rgba(57, 255, 134, 0.9)";
+  ctx.lineWidth = 1;
+  const indexes = [10, 1, 152, 234, 454, 33, 133, 362, 263, 61, 291, 199];
+  indexes.forEach((index) => {
+    const point = points[index];
+    if (!point) return;
+    const x = rect.width - point.x * rect.width;
+    const y = point.y * rect.height;
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  const left = points[234];
+  const right = points[454];
+  const nose = points[1];
+  if (left && right && nose) {
+    ctx.beginPath();
+    ctx.moveTo(rect.width - left.x * rect.width, left.y * rect.height);
+    ctx.lineTo(rect.width - nose.x * rect.width, nose.y * rect.height);
+    ctx.lineTo(rect.width - right.x * rect.width, right.y * rect.height);
+    ctx.stroke();
+  }
+}
+
+function fallbackCameraScore(video) {
+  const pixels = video.videoWidth * video.videoHeight;
+  const quality = Math.min(1, pixels / (1280 * 720));
+  els.localDom.textContent = quality > 0.65 ? "Clear Feed" : "Low Light";
+  els.localFlaw.textContent = quality > 0.65 ? "None" : "Lighting";
+  return 5.2 + quality * 1.5;
+}
+
+function averageScore(samples) {
+  if (!samples.length) return 0;
+  const sorted = [...samples].sort((a, b) => a - b);
+  const trimmed = sorted.slice(Math.floor(sorted.length * 0.15), Math.ceil(sorted.length * 0.85));
+  const list = trimmed.length ? trimmed : sorted;
+  return list.reduce((sum, value) => sum + value, 0) / list.length;
+}
+
+async function submitAiScore(forfeit = false) {
+  if (!state.match || state.scoreSubmitted) return;
+  state.scoreSubmitted = true;
+  els.submitScore.disabled = true;
+  const score = forfeit ? 0 : Math.max(1, averageScore(state.scoreSamples) || 5);
+  state.localScore = score;
+  els.localScore.textContent = score.toFixed(1);
+  els.matchStatus.textContent = "Score submitted. Waiting for opponent result...";
+
+  try {
+    const result = await api(`/api/matches/${state.match.id}/score`, {
+      method: "POST",
+      body: { participantId: state.match.participantId, score, forfeit }
+    });
+    handleMatchResult(result);
+    if (!result.result) pollMatchResult();
+  } catch (error) {
+    els.matchStatus.textContent = error.message;
+  }
+}
+
+function pollMatchResult() {
+  if (state.resultTimer) clearInterval(state.resultTimer);
+  state.resultTimer = setInterval(async () => {
+    if (!state.match) return;
+    try {
+      const result = await api(`/api/matches/${state.match.id}/result?participantId=${encodeURIComponent(state.match.participantId)}`);
+      handleMatchResult(result);
+    } catch {
+      clearInterval(state.resultTimer);
+    }
+  }, 1000);
+}
+
+function handleMatchResult(payload) {
+  if (!payload?.result) return;
+  if (state.resultTimer) clearInterval(state.resultTimer);
+  stopMatchTimer();
+  const { result, profile } = payload;
+  els.remoteScore.textContent = Number(result.peerScore).toFixed(1);
+  els.matchStatus.textContent = result.outcome === "win"
+    ? `Victory. +${result.eloDelta} ELO.`
+    : result.outcome === "loss"
+      ? `Defeat. ${result.eloDelta} ELO.`
+      : "Draw recorded.";
+
+  if (profile) {
+    state.profile = { ...state.profile, ...profile };
+    updateProfileUi();
+    renderLeaderboard();
+  }
+}
+
+function startMatchTimer() {
+  stopMatchTimer();
+  state.matchSeconds = 10;
+  updateClock();
+  state.matchTimer = setInterval(() => {
+    state.matchSeconds -= 1;
+    updateClock();
+    if (state.matchSeconds <= 0) submitAiScore();
+  }, 1000);
+}
+
+function stopMatchTimer() {
+  if (state.matchTimer) clearInterval(state.matchTimer);
+  state.matchTimer = null;
+}
+
+function updateClock() {
+  const seconds = Math.max(state.matchSeconds, 0);
+  els.matchClock.textContent = `00:${String(seconds).padStart(2, "0")}`;
+}
+
+function addChatMessage(name, message) {
+  const item = document.createElement("p");
+  const strong = document.createElement("strong");
+  strong.textContent = name;
+  item.append(strong, ` ${message}`);
+  els.chatLog.appendChild(item);
+  els.chatLog.scrollTop = els.chatLog.scrollHeight;
+}
+
+function openProfile() {
+  updateProfileUi();
+  els.profileDialog.showModal();
+}
+
+async function saveProfile(event) {
+  event.preventDefault();
+  const name = els.displayNameInput.value.trim().replace(/\s+/g, " ").slice(0, 20) || "Guest";
+  const region = els.regionInput.value;
+
+  if (state.session.authenticated) {
+    const saved = await api("/api/profile", { method: "POST", body: { name, region } });
+    state.profile = { ...state.profile, ...saved.user };
+  } else {
+    state.profile.name = name;
+    state.profile.region = region;
+    saveState();
+  }
+
+  updateProfileUi();
+  renderLeaderboard();
+  els.profileDialog.close();
+}
+
+function signInWithGoogle() {
+  window.location.href = "/auth/google";
+}
+
+async function renderLeaderboard() {
+  let players = seedPlayers;
+  try {
+    const data = await api("/api/leaderboard");
+    players = [...seedPlayers, ...data.players].sort((a, b) => b.elo - a.elo);
+  } catch {
+    players = [...seedPlayers];
+  }
+
+  if (!state.session.authenticated) {
+    players.push({
+      name: state.profile.name,
+      region: state.profile.region,
+      tier: getTier(state.profile.elo),
+      elo: state.profile.elo,
+      appeal: 5,
+      isYou: true
+    });
+  }
+
+  players = players
+    .filter((player) => {
+      const regionOk = state.regionFilter === "global"
+        || player.region.toLowerCase() === state.regionFilter
+        || (state.regionFilter === "na" && player.region === "US")
+        || (state.regionFilter === "eu" && ["DE", "DK", "CZ", "GR", "PL", "EU"].includes(player.region));
+      const tierOk = player.tier === state.tierFilter || player.isYou;
+      return regionOk && tierOk;
+    })
+    .sort((a, b) => b.elo - a.elo);
+
+  const topThree = players.slice(0, 3);
+  els.podium.innerHTML = topThree.map((player, index) => `
+    <article class="podium-card">
+      <span class="podium-rank">${index + 1}</span>
+      <strong>${escapeHtml(player.name)}</strong>
+      <span class="rank-meta">${escapeHtml(player.region)} &middot; ${escapeHtml(player.tier.toUpperCase())}</span>
+      <small>${player.elo} ELO</small>
+    </article>
+  `).join("");
+
+  els.rankList.innerHTML = players.slice(0, 16).map((player, index) => `
+    <li class="${player.isYou ? "is-you" : ""}">
+      <span class="rank-number">#${index + 1}</span>
+      <span>
+        <strong>${escapeHtml(player.name)}${player.isYou ? " (You)" : ""}</strong>
+        <span class="rank-meta">${escapeHtml(player.region)} &middot; Public Appeal ${Number(player.appeal || 5).toFixed(1)}</span>
+      </span>
+      <span class="rank-score">${player.elo} ELO</span>
+    </li>
+  `).join("");
+}
+
+function getTier(elo) {
+  if (elo >= 3500) return "chad";
+  if (elo >= 1800) return "slayer";
+  return "adam";
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function updateSeasonCountdown() {
+  const now = new Date();
+  const reset = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const diff = Math.max(0, reset - now);
+  const values = [
+    Math.floor(diff / 86400000),
+    Math.floor(diff / 3600000) % 24,
+    Math.floor(diff / 60000) % 60,
+    Math.floor(diff / 1000) % 60
+  ].map((value) => String(value).padStart(2, "0"));
+
+  els.seasonCountdown.querySelectorAll("dt").forEach((node, index) => {
+    node.textContent = values[index];
+  });
+}
+
+function wireEvents() {
+  els.ageEnter.addEventListener("click", () => {
+    localStorage.setItem(adultKey, "true");
+    setAdultGate();
+    startCameraCheck();
+  });
+
+  els.ageExit.addEventListener("click", () => {
+    els.ageExit.textContent = "Access Locked";
+    els.ageExit.disabled = true;
+  });
+
+  els.enterArena.addEventListener("click", startQueue);
+  if (els.leaderboardButton) {
+    els.leaderboardButton.addEventListener("click", () => {
+      renderLeaderboard();
+      showView("leaderboard");
+    });
+  }
+
+  document.querySelectorAll("[data-view]").forEach((button) => {
+    button.addEventListener("click", () => showView(button.dataset.view));
+  });
+
+  els.retryCamera.addEventListener("click", startCameraCheck);
+  els.challengeButton.addEventListener("click", advanceChallenge);
+  els.claimButton.addEventListener("click", openProfile);
+  els.claimLeaderboard.addEventListener("click", openProfile);
+  els.googleSignin.addEventListener("click", signInWithGoogle);
+  els.queueGoogle.addEventListener("click", signInWithGoogle);
+  els.profileForm.addEventListener("submit", saveProfile);
+
+  els.nextRound.addEventListener("click", startQueue);
+  els.submitScore.addEventListener("click", () => submitAiScore());
+  els.forfeitRound.addEventListener("click", () => submitAiScore(true));
+  els.reportButton.addEventListener("click", () => els.reportDialog.showModal());
+
+  els.reportForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    els.reportDialog.close();
+    els.matchStatus.textContent = "Report submitted. You can leave or continue to the next match.";
+  });
+
+  els.chatForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const message = els.chatInput.value.trim();
+    if (!message) return;
+    addChatMessage(state.profile.name, message);
+    if (state.dataChannel?.readyState === "open") state.dataChannel.send(message);
+    els.chatInput.value = "";
+  });
+
+  document.querySelectorAll("[data-region]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.regionFilter = button.dataset.region;
+      document.querySelectorAll("[data-region]").forEach((node) => node.classList.toggle("is-active", node === button));
+      renderLeaderboard();
+    });
+  });
+
+  document.querySelectorAll("[data-tier]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.tierFilter = button.dataset.tier;
+      document.querySelectorAll("[data-tier]").forEach((node) => node.classList.toggle("is-active", node === button));
+      renderLeaderboard();
+    });
+  });
+}
+
+async function init() {
+  loadState();
+  await loadSession();
+  wireEvents();
+  setAdultGate();
+  updateProfileUi();
+  renderLeaderboard();
+  updateSeasonCountdown();
+  enforceCameraGate();
+
+  setInterval(() => {
+    countIndex = (countIndex + 1) % onlineCounts.length;
+    els.onlineCount.textContent = onlineCounts[countIndex];
+  }, 3600);
+  setInterval(updateSeasonCountdown, 1000);
+}
+
+init();

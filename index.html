@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Omoggle Arena</title>
+  <link rel="stylesheet" href="styles.css?v=7" />
+</head>
+<body>
+  <main class="page-shell">
+    <div class="stars" aria-hidden="true"></div>
+
+    <section class="age-gate" id="age-gate" aria-labelledby="age-title">
+      <div class="age-panel">
+        <p class="age-pill">Restricted &middot; 18+</p>
+        <h2 id="age-title">Adults Only</h2>
+        <p>Live video. By entering, you affirm you are at least 18 years old.</p>
+        <button class="age-enter" id="age-enter" type="button">I Am 18+ &mdash; Enter</button>
+        <button class="age-exit" id="age-exit" type="button">I Am Under 18</button>
+        <small>By entering, you agree to our <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>.</small>
+      </div>
+    </section>
+
+    <header class="top-bar">
+      <button class="claim-button" id="claim-button" type="button">
+        <span id="profile-initial">M</span>
+        <strong id="profile-name">Guest</strong>
+      </button>
+    </header>
+
+    <section class="view hero is-active main-menu" id="home-view" aria-labelledby="site-title">
+      <div class="menu-shell">
+        <p class="season-badge">Season 1</p>
+        <h1 id="site-title">OMOGGLE</h1>
+        <p class="privacy-note">
+          <span aria-hidden="true">&#9888;&#65039;</span>
+          Omoggle does not sell, store, or use your face to train AI models.
+          <a href="#" aria-label="Read the privacy policy">Read the Privacy Policy</a>
+          to learn more.
+        </p>
+
+        <section class="mode-grid" aria-label="Main menu modes">
+          <button class="mode-card arena-mode" id="enter-arena" type="button">
+            <span class="online-pill" aria-label="Current users online">
+              <span></span>
+              <strong id="online-count">1.9K</strong>
+              online
+            </span>
+            <span class="mode-icon swords" aria-hidden="true">&#9876;&#65039;</span>
+            <strong>1v1 Arena</strong>
+            <small>Ranked matchmaking</small>
+            <dl class="player-card">
+              <div class="player-tag">
+                <dt id="menu-player-name">Guest</dt>
+                <dd><span id="menu-rank">Subs</span> | <span id="menu-elo">1200</span> ELO</dd>
+              </div>
+              <div><dt>Season Record</dt><dd id="menu-record">0W - 0L</dd></div>
+              <div><dt>World Standing</dt><dd id="menu-standing">Unranked</dd></div>
+              <div><dt>Peak</dt><dd id="menu-peak">1200 ELO</dd></div>
+              <div><dt>Next Rank</dt><dd id="menu-next-rank">Slayer</dd></div>
+              <span class="rank-progress"><span id="menu-rank-progress"></span></span>
+            </dl>
+          </button>
+
+          <button class="mode-card customs-mode" type="button">
+            <span class="new-pill">New</span>
+            <span class="mode-icon controller" aria-hidden="true"></span>
+            <strong>Customs</strong>
+            <small>Host tournaments or 1v1s</small>
+          </button>
+
+          <button class="mode-card lab-mode" type="button">
+            <span class="mode-icon lab-icon" aria-hidden="true"></span>
+            <strong>The Lab</strong>
+            <small>Solo calibration</small>
+          </button>
+        </section>
+
+        <div class="pro-strip">
+          <span>Omoggle Pro</span>
+          <strong>Skip players in arena · mogging practice range · Discord VIP role</strong>
+          <button type="button">View Pro</button>
+        </div>
+
+        <section class="social-grid" aria-label="Community links">
+          <a class="social-card" href="https://discord.com" target="_blank" rel="noreferrer"><span class="discord-icon action-icon"></span><strong>Discord</strong><small>Join the Discord</small></a>
+          <a class="social-card" href="https://www.tiktok.com" target="_blank" rel="noreferrer"><span class="social-dot">♪</span><strong>TikTok</strong><small>Follow Omoggle</small></a>
+          <a class="social-card" href="https://www.instagram.com" target="_blank" rel="noreferrer"><span class="social-dot">◎</span><strong>Instagram</strong><small>Follow Omoggle</small></a>
+          <a class="social-card" href="https://www.reddit.com" target="_blank" rel="noreferrer"><span class="social-dot">●</span><strong>Reddit</strong><small>Follow Omoggle</small></a>
+          <a class="social-card" href="https://www.youtube.com" target="_blank" rel="noreferrer"><span class="social-dot">▶</span><strong>YouTube</strong><small>Follow Omoggle</small></a>
+          <a class="social-card" href="https://x.com" target="_blank" rel="noreferrer"><span class="social-dot">X</span><strong>X / Twitter</strong><small>Follow Omoggle</small></a>
+        </section>
+      </div>
+    </section>
+
+    <section class="view camera-check" id="camera-view" aria-labelledby="camera-title">
+      <div class="check-shell">
+        <button class="back-button" id="camera-exit" data-view="home" type="button">&larr; Exit</button>
+        <div class="check-card">
+          <div class="check-copy">
+            <h2 id="camera-title">Camera Access Check</h2>
+            <p class="subhead">Short-lived session challenge</p>
+          </div>
+
+          <div class="camera-stage">
+            <video id="camera-preview" autoplay playsinline muted></video>
+            <div class="camera-placeholder" id="camera-placeholder">
+              <span aria-hidden="true"></span>
+              <p id="camera-placeholder-text">Loading camera check</p>
+            </div>
+            <div class="permission-help" id="permission-help" hidden>
+              <strong>How to allow camera & mic</strong>
+              <ol>
+                <li>Click the camera or lock icon in the address bar.</li>
+                <li>Set Camera to Allow for this site.</li>
+                <li>Reload the page or retry.</li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="challenge-meter" aria-hidden="true">
+            <span id="meter-fill"></span>
+          </div>
+
+          <ol class="challenge-steps" aria-label="Camera challenge steps">
+            <li class="is-active" data-step-label="align">Align</li>
+            <li data-step-label="blink">Blink</li>
+            <li data-step-label="turn">Turn</li>
+            <li data-step-label="done">Done</li>
+          </ol>
+
+          <p class="camera-status" id="camera-status">Nothing is uploaded. Camera frames stay in your browser for this session gate.</p>
+
+          <div class="check-actions">
+            <button class="secondary-button" id="retry-camera" type="button">Retry</button>
+            <button class="primary-button" id="challenge-button" type="button">Begin Check</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="view queue-view" id="queue-view" aria-labelledby="queue-title">
+      <div class="queue-panel">
+        <button class="back-button" data-view="home" type="button">&larr; Leave Queue</button>
+        <div class="queue-orbit" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+        <p class="kicker">Ranked Matchmaking</p>
+        <h2 id="queue-title">Finding Worthy Opponent</h2>
+        <p id="queue-status">Scanning live arena...</p>
+        <p class="queue-hint">No one online? A practice scan opens after a few seconds.</p>
+      <div class="queue-progress" aria-hidden="true"><span id="queue-fill"></span></div>
+      <button class="primary-button google-queue" id="queue-google" type="button">Claim With Google</button>
+        <dl class="queue-stats">
+          <div>
+            <dt>Region</dt>
+            <dd id="queue-region">Global</dd>
+          </div>
+          <div>
+            <dt>Mode</dt>
+            <dd>Ranked</dd>
+          </div>
+          <div>
+            <dt>Your Elo</dt>
+            <dd id="queue-elo">1200</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="view arena-view" id="arena-view" aria-labelledby="match-title">
+      <div class="arena-topline">
+        <button class="back-button" data-view="home" type="button">&larr; Lobby</button>
+        <div class="match-clock" id="match-clock">00:10</div>
+        <button class="danger-button" id="report-button" type="button">Report</button>
+      </div>
+
+      <div class="battle-board">
+        <article class="fighter-card local-fighter">
+          <div class="scan-panel local-score-panel">
+            <span>Overall Score</span>
+            <strong id="local-score">--</strong>
+            <small>DOM <b id="local-dom">--</b></small>
+            <small>Flaw <b id="local-flaw">Scanning</b></small>
+          </div>
+          <div class="scan-nameplate local-nameplate">
+            <span>Your Scan</span>
+            <strong id="arena-player-name">Guest</strong>
+            <small><span id="arena-player-elo">1200</span> ELO</small>
+          </div>
+          <div class="fighter-media">
+            <video id="arena-video" autoplay playsinline muted></video>
+            <canvas id="local-overlay" class="face-overlay" aria-hidden="true"></canvas>
+            <div class="camera-placeholder compact" id="arena-placeholder">
+              <span aria-hidden="true"></span>
+              <p>Guest cam</p>
+            </div>
+          </div>
+        </article>
+
+        <div class="versus" aria-hidden="true">VS</div>
+
+        <article class="fighter-card remote-fighter">
+          <div class="scan-panel remote-score-panel">
+            <span>Overall Score</span>
+            <strong id="remote-score">--</strong>
+            <small>Positive Canthal Tilt</small>
+            <button class="mini-report" type="button">Report</button>
+          </div>
+          <div class="scan-nameplate remote-nameplate">
+            <span>Enemy Scan</span>
+            <strong id="opponent-name">Searching</strong>
+            <small><span id="opponent-elo">1200</span> ELO</small>
+          </div>
+          <div class="fighter-media simulated-feed" id="opponent-avatar">
+            <video id="remote-video" autoplay playsinline></video>
+            <span class="avatar-head"></span>
+            <span class="scan-line"></span>
+          </div>
+        </article>
+      </div>
+
+      <div class="match-console">
+        <div>
+          <p class="kicker">Live Match</p>
+          <h2 id="match-title">Decide The Round</h2>
+          <p id="match-status">Choose the result when the round is clear.</p>
+        </div>
+        <div class="match-actions">
+          <button class="primary-button" id="submit-score" type="button">Submit AI Score</button>
+          <button class="danger-button" id="forfeit-round" type="button">Forfeit</button>
+          <button class="secondary-button" id="next-round" type="button">Next</button>
+        </div>
+      </div>
+
+      <aside class="chat-panel" aria-label="Match chat">
+        <div id="chat-log">
+          <p><strong>System</strong> Match connected. Keep it clean.</p>
+        </div>
+        <form id="chat-form">
+          <input id="chat-input" type="text" maxlength="90" autocomplete="off" placeholder="Send a message" />
+          <button type="submit">Send</button>
+        </form>
+      </aside>
+    </section>
+
+    <section class="view leaderboard-view" id="leaderboard-view" aria-labelledby="leaderboard-title">
+      <div class="leaderboard-shell">
+        <div class="leaderboard-header">
+          <button class="back-button" data-view="home" type="button">&larr; Back To Lobby</button>
+          <button class="claim-button compact-claim" id="claim-leaderboard" type="button">Claim Account</button>
+        </div>
+
+        <div class="season-card">
+          <p class="season-badge">Season 1</p>
+          <h2>Ranks reset every month</h2>
+          <dl class="season-countdown" id="season-countdown">
+            <div><dt>13</dt><dd>Days</dd></div>
+            <div><dt>03</dt><dd>Hours</dd></div>
+            <div><dt>24</dt><dd>Minutes</dd></div>
+            <div><dt>35</dt><dd>Seconds</dd></div>
+          </dl>
+        </div>
+
+        <h2 id="leaderboard-title">Leaderboard</h2>
+        <div class="segmented-control" role="tablist" aria-label="Leaderboard region">
+          <button class="is-active" data-region="global" type="button">Global</button>
+          <button data-region="na" type="button">NA</button>
+          <button data-region="eu" type="button">EU</button>
+        </div>
+
+        <div class="rank-tabs" role="tablist" aria-label="Rank class">
+          <button class="is-active" data-tier="adam" type="button">Adam</button>
+          <button data-tier="slayer" type="button">Slayer</button>
+          <button data-tier="chad" type="button">Chad</button>
+        </div>
+
+        <div class="podium" id="podium"></div>
+        <ol class="rank-list" id="rank-list"></ol>
+      </div>
+    </section>
+  </main>
+
+  <dialog class="app-dialog" id="profile-dialog" aria-labelledby="profile-dialog-title">
+    <form method="dialog" class="dialog-panel" id="profile-form">
+      <button class="close-button" value="close" aria-label="Close profile">&times;</button>
+      <p class="kicker">Account</p>
+      <h2 id="profile-dialog-title">Claim Account</h2>
+      <label>
+        Display name
+        <input id="display-name-input" type="text" maxlength="20" autocomplete="nickname" placeholder="Guest" />
+      </label>
+      <label>
+        Region
+        <select id="region-input">
+          <option value="Global">Global</option>
+          <option value="NA">NA</option>
+          <option value="EU">EU</option>
+        </select>
+      </label>
+      <button class="google-button" id="google-signin" type="button">Sign In With Google</button>
+      <dl class="profile-stats">
+        <div><dt>ELO</dt><dd id="profile-elo">1200</dd></div>
+        <div><dt>Wins</dt><dd id="profile-wins">0</dd></div>
+        <div><dt>Losses</dt><dd id="profile-losses">0</dd></div>
+      </dl>
+      <div class="dialog-actions">
+        <button class="secondary-button" value="close">Cancel</button>
+        <button class="primary-button" id="save-profile" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="app-dialog" id="report-dialog" aria-labelledby="report-dialog-title">
+    <form method="dialog" class="dialog-panel" id="report-form">
+      <button class="close-button" value="close" aria-label="Close report">&times;</button>
+      <p class="kicker">Safety</p>
+      <h2 id="report-dialog-title">Report Player</h2>
+      <label>
+        Reason
+        <select id="report-reason">
+          <option>Harassment</option>
+          <option>Underage user</option>
+          <option>Explicit content</option>
+          <option>Spam or botting</option>
+        </select>
+      </label>
+      <label>
+        Details
+        <textarea id="report-details" rows="4" maxlength="220" placeholder="Optional details"></textarea>
+      </label>
+      <div class="dialog-actions">
+        <button class="secondary-button" value="close">Cancel</button>
+        <button class="danger-button" type="submit">Submit Report</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="script.js?v=7"></script>
+</body>
+</html>
