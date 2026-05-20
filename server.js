@@ -28,6 +28,19 @@ const presence = new Map();
 const botNames = ["MaxxBot-7", "ScanLord", "JawlineAI", "ArenaNPC", "SymmetryBot", "TiltHunter"];
 const presenceTtlMs = 45000;
 const waitingTtlMs = 90000;
+const sessionTtlMs = 1000 * 60 * 60 * 24 * 30;
+const rankLadder = [
+  { key: "sub-3", name: "Sub-3", minElo: 0 },
+  { key: "sub-4", name: "Sub-4", minElo: 900 },
+  { key: "sub-5", name: "Sub-5", minElo: 1100 },
+  { key: "normie", name: "Normie", minElo: 1300 },
+  { key: "prettyboy", name: "Prettyboy", minElo: 1500 },
+  { key: "chadlite", name: "Chadlite", minElo: 1800 },
+  { key: "chad", name: "Chad", minElo: 2100 },
+  { key: "mogger", name: "Mogger", minElo: 2500 },
+  { key: "elite-mogger", name: "Elite Mogger", minElo: 3000 },
+  { key: "silent-mogger", name: "Silent Mogger", minElo: 3600 }
+];
 
 function makeId(prefix = "") {
   return `${prefix}${crypto.randomBytes(16).toString("hex")}`;
@@ -36,11 +49,15 @@ function makeId(prefix = "") {
 function loadDb() {
   fs.mkdirSync(dbDir, { recursive: true });
   if (!fs.existsSync(dbFile)) {
-    const empty = { accounts: {}, matchHistory: [] };
+    const empty = { accounts: {}, sessions: {}, matchHistory: [] };
     fs.writeFileSync(dbFile, JSON.stringify(empty, null, 2));
     return empty;
   }
-  return JSON.parse(fs.readFileSync(dbFile, "utf8"));
+  const db = JSON.parse(fs.readFileSync(dbFile, "utf8"));
+  db.accounts ||= {};
+  db.sessions ||= {};
+  db.matchHistory ||= [];
+  return db;
 }
 
 function saveDb(db) {
@@ -55,17 +72,46 @@ function parseCookies(req) {
   }));
 }
 
-function setCookie(res, name, value, options = {}) {
+function isSecureRequest(req) {
+  return req.headers["x-forwarded-proto"] === "https" || Boolean(req.socket.encrypted);
+}
+
+function getBaseUrl(req) {
+  const proto = req.headers["x-forwarded-proto"] || (req.socket.encrypted ? "https" : "http");
+  return `${proto}://${req.headers.host}`;
+}
+
+function setCookie(req, res, name, value, options = {}) {
   const attrs = [`${name}=${encodeURIComponent(value)}`, "Path=/", "SameSite=Lax"];
   if (options.httpOnly !== false) attrs.push("HttpOnly");
-  if (options.maxAge) attrs.push(`Max-Age=${options.maxAge}`);
-  res.setHeader("Set-Cookie", [...(res.getHeader("Set-Cookie") || []), attrs.join("; ")]);
+  if (options.maxAge !== undefined) attrs.push(`Max-Age=${options.maxAge}`);
+  if (options.secure ?? isSecureRequest(req)) attrs.push("Secure");
+  const existing = res.getHeader("Set-Cookie");
+  const cookies = Array.isArray(existing) ? existing : existing ? [existing] : [];
+  res.setHeader("Set-Cookie", [...cookies, attrs.join("; ")]);
+}
+
+function clearCookie(req, res, name) {
+  setCookie(req, res, name, "", { maxAge: 0 });
 }
 
 function getSession(req) {
   const sid = parseCookies(req).maxxme_sid;
   if (!sid) return null;
-  return sessions.get(sid) || null;
+  const memorySession = sessions.get(sid);
+  if (memorySession && memorySession.expiresAt > Date.now()) return { ...memorySession, id: sid };
+
+  const db = loadDb();
+  const storedSession = db.sessions[sid];
+  if (!storedSession) return null;
+  if (storedSession.expiresAt <= Date.now()) {
+    delete db.sessions[sid];
+    saveDb(db);
+    return null;
+  }
+
+  sessions.set(sid, storedSession);
+  return { ...storedSession, id: sid };
 }
 
 function getUser(req) {
@@ -73,6 +119,34 @@ function getUser(req) {
   if (!session) return null;
   const db = loadDb();
   return db.accounts[session.userId] || null;
+}
+
+function createLoginSession(req, res, userId) {
+  const sid = makeId("sess_");
+  const session = {
+    userId,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + sessionTtlMs
+  };
+  sessions.set(sid, session);
+  const db = loadDb();
+  db.sessions[sid] = session;
+  saveDb(db);
+  setCookie(req, res, "maxxme_sid", sid, { maxAge: Math.floor(sessionTtlMs / 1000) });
+  return sid;
+}
+
+function destroyLoginSession(req, res) {
+  const sid = parseCookies(req).maxxme_sid;
+  if (sid) {
+    sessions.delete(sid);
+    const db = loadDb();
+    if (db.sessions[sid]) {
+      delete db.sessions[sid];
+      saveDb(db);
+    }
+  }
+  clearCookie(req, res, "maxxme_sid");
 }
 
 function sendJson(res, status, data) {
@@ -94,6 +168,7 @@ function sendHtml(res, html) {
 
 function publicUser(account) {
   if (!account) return null;
+  const rank = getRank(account.elo);
   return {
     id: account.id,
     name: account.name,
@@ -105,15 +180,35 @@ function publicUser(account) {
     losses: account.losses,
     draws: account.draws,
     streak: account.streak,
-    tier: getTier(account.elo),
+    rank: rank.name,
+    rankKey: rank.key,
+    nextRank: rank.next?.name || "Maxed",
+    nextRankElo: rank.next?.minElo || null,
+    rankProgress: rank.progress,
+    tier: rank.key,
     appeal: account.appeal || 5
   };
 }
 
-function getTier(elo) {
-  if (elo >= 3500) return "chad";
-  if (elo >= 1800) return "slayer";
-  return "adam";
+function getRank(elo) {
+  const score = Number(elo) || 0;
+  let current = rankLadder[0];
+  let currentIndex = 0;
+  for (let index = 0; index < rankLadder.length; index += 1) {
+    if (score >= rankLadder[index].minElo) {
+      current = rankLadder[index];
+      currentIndex = index;
+    }
+  }
+  const next = rankLadder[currentIndex + 1] || null;
+  const progress = next
+    ? ((score - current.minElo) / (next.minElo - current.minElo)) * 100
+    : 100;
+  return {
+    ...current,
+    next,
+    progress: Math.min(100, Math.max(8, Math.round(progress)))
+  };
 }
 
 function handleSession(req, res) {
@@ -166,10 +261,22 @@ function handleStats(res) {
   sendJson(res, 200, getRealtimeStats());
 }
 
+function handleIceConfig(res) {
+  const iceServers = [{ urls: "stun:stun.l.google.com:19302" }];
+  if (process.env.TURN_URL) {
+    iceServers.push({
+      urls: process.env.TURN_URL.split(",").map((url) => url.trim()).filter(Boolean),
+      username: process.env.TURN_USERNAME || "",
+      credential: process.env.TURN_CREDENTIAL || ""
+    });
+  }
+  sendJson(res, 200, { iceServers });
+}
+
 function handleGoogleStart(req, res) {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const redirectUri = process.env.GOOGLE_REDIRECT_URI || `http://localhost:${port}/auth/google/callback`;
+  const redirectUri = process.env.GOOGLE_REDIRECT_URI || `${getBaseUrl(req)}/auth/google/callback`;
 
   if (!clientId || !clientSecret) {
     sendHtml(res, `
@@ -179,7 +286,7 @@ function handleGoogleStart(req, res) {
           <p>Set these environment variables, then restart the server:</p>
           <pre>GOOGLE_CLIENT_ID=your-client-id
 GOOGLE_CLIENT_SECRET=your-client-secret
-GOOGLE_REDIRECT_URI=http://localhost:${port}/auth/google/callback</pre>
+GOOGLE_REDIRECT_URI=${redirectUri}</pre>
           <p>Add the redirect URI above in Google Cloud Console.</p>
           <a style="color:#ffe284" href="/">Back to Maxx Me</a>
         </section>
@@ -189,8 +296,8 @@ GOOGLE_REDIRECT_URI=http://localhost:${port}/auth/google/callback</pre>
   }
 
   const state = makeId("oauth_");
-  oauthStates.set(state, Date.now());
-  setCookie(res, "maxxme_oauth_state", state, { maxAge: 600 });
+  oauthStates.set(state, { createdAt: Date.now(), redirectUri });
+  setCookie(req, res, "maxxme_oauth_state", state, { maxAge: 600 });
 
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", clientId);
@@ -207,13 +314,15 @@ async function handleGoogleCallback(req, res, url) {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const cookies = parseCookies(req);
-  const redirectUri = process.env.GOOGLE_REDIRECT_URI || `http://localhost:${port}/auth/google/callback`;
+  const oauthState = oauthStates.get(state);
+  const redirectUri = oauthState?.redirectUri || process.env.GOOGLE_REDIRECT_URI || `${getBaseUrl(req)}/auth/google/callback`;
 
-  if (!code || !state || cookies.maxxme_oauth_state !== state || !oauthStates.has(state)) {
+  if (!code || !state || cookies.maxxme_oauth_state !== state || !oauthState || Date.now() - oauthState.createdAt > 600000) {
     sendJson(res, 400, { error: "Invalid Google OAuth state." });
     return;
   }
   oauthStates.delete(state);
+  clearCookie(req, res, "maxxme_oauth_state");
 
   const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -234,7 +343,7 @@ async function handleGoogleCallback(req, res, url) {
 
   const token = await tokenResponse.json();
   const claims = decodeJwtPayload(token.id_token);
-  if (!claims?.sub || claims.aud !== process.env.GOOGLE_CLIENT_ID) {
+  if (!claims?.sub || claims.aud !== process.env.GOOGLE_CLIENT_ID || Number(claims.exp || 0) * 1000 <= Date.now()) {
     sendJson(res, 400, { error: "Google identity token was invalid." });
     return;
   }
@@ -259,9 +368,17 @@ async function handleGoogleCallback(req, res, url) {
   };
   saveDb(db);
 
-  const sid = makeId("sess_");
-  sessions.set(sid, { userId: id, createdAt: Date.now() });
-  setCookie(res, "maxxme_sid", sid, { maxAge: 60 * 60 * 24 * 30 });
+  createLoginSession(req, res, id);
+  res.writeHead(302, { Location: "/" });
+  res.end();
+}
+
+function handleLogout(req, res) {
+  destroyLoginSession(req, res);
+  if (req.method === "POST") {
+    sendJson(res, 200, { ok: true });
+    return;
+  }
   res.writeHead(302, { Location: "/" });
   res.end();
 }
@@ -523,6 +640,7 @@ function handleLeaderboard(res) {
   const db = loadDb();
   const players = Object.values(db.accounts)
     .map(publicUser)
+    .map(({ email, picture, ...player }) => player)
     .sort((a, b) => b.elo - a.elo)
     .slice(0, 100);
   sendJson(res, 200, { players });
@@ -556,9 +674,11 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === "GET" && url.pathname === "/api/session") return handleSession(req, res);
     if (req.method === "GET" && url.pathname === "/api/stats") return handleStats(res);
+    if (req.method === "GET" && url.pathname === "/api/ice") return handleIceConfig(res);
     if (req.method === "POST" && url.pathname === "/api/presence") return handlePresence(req, res);
     if (req.method === "GET" && url.pathname === "/auth/google") return handleGoogleStart(req, res);
     if (req.method === "GET" && url.pathname === "/auth/google/callback") return handleGoogleCallback(req, res, url);
+    if ((req.method === "GET" || req.method === "POST") && url.pathname === "/auth/logout") return handleLogout(req, res);
     if (req.method === "POST" && url.pathname === "/api/profile") return handleProfile(req, res);
     if (req.method === "POST" && url.pathname === "/api/queue") return handleQueue(req, res);
     if (req.method === "GET" && url.pathname.startsWith("/api/queue/")) return handleQueuePoll(req, res, url.pathname.split("/").pop());

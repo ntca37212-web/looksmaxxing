@@ -3,6 +3,18 @@ const adultKey = "maxxme-adult-ok";
 const cameraVerifiedKey = "maxxme-camera-verified";
 const clientIdKey = "maxxme-client-id";
 const matchScanSeconds = 15;
+const rankLadder = [
+  { key: "sub-3", name: "Sub-3", minElo: 0 },
+  { key: "sub-4", name: "Sub-4", minElo: 900 },
+  { key: "sub-5", name: "Sub-5", minElo: 1100 },
+  { key: "normie", name: "Normie", minElo: 1300 },
+  { key: "prettyboy", name: "Prettyboy", minElo: 1500 },
+  { key: "chadlite", name: "Chadlite", minElo: 1800 },
+  { key: "chad", name: "Chad", minElo: 2100 },
+  { key: "mogger", name: "Mogger", minElo: 2500 },
+  { key: "elite-mogger", name: "Elite Mogger", minElo: 3000 },
+  { key: "silent-mogger", name: "Silent Mogger", minElo: 3600 }
+];
 
 const state = {
   view: "home",
@@ -41,26 +53,8 @@ const state = {
   lastLandmarks: null,
   scoreSubmitted: false,
   regionFilter: "global",
-  tierFilter: "adam"
+  rankFilter: "all"
 };
-
-const seedPlayers = [
-  { name: "chuddmaxxed-TikT", region: "US", tier: "adam", elo: 44755, appeal: 9.7 },
-  { name: "Chef_f", region: "DK", tier: "adam", elo: 29535, appeal: 8.9 },
-  { name: "DADDY", region: "CZ", tier: "adam", elo: 28498, appeal: 8.7 },
-  { name: "realsertrix", region: "DE", tier: "adam", elo: 27615, appeal: 4.8 },
-  { name: "AfricanChad", region: "ZA", tier: "adam", elo: 26004, appeal: 6.4 },
-  { name: "greekmaxxer", region: "GR", tier: "adam", elo: 23809, appeal: 7.0 },
-  { name: "Acne-slayer", region: "NA", tier: "slayer", elo: 22545, appeal: 9.3 },
-  { name: "JOSEPH", region: "NA", tier: "slayer", elo: 21403, appeal: 5.8 },
-  { name: "UNCLEWANGHAF", region: "NA", tier: "slayer", elo: 21321, appeal: 5.8 },
-  { name: "ICEMAN", region: "NA", tier: "slayer", elo: 21152, appeal: 4.7 },
-  { name: "Sumit", region: "EU", tier: "slayer", elo: 18308, appeal: 6.8 },
-  { name: "Angelo", region: "NA", tier: "slayer", elo: 17820, appeal: 7.7 },
-  { name: "ChuddingtonChud", region: "NA", tier: "chad", elo: 17514, appeal: 6.0 },
-  { name: "SIGMARCEL", region: "EU", tier: "chad", elo: 16013, appeal: 7.6 },
-  { name: "TOP10global", region: "NA", tier: "chad", elo: 15587, appeal: 4.5 }
-];
 
 const byId = (id) => document.getElementById(id);
 const els = {
@@ -73,6 +67,7 @@ const els = {
   claimButton: byId("claim-button"),
   claimLeaderboard: byId("claim-leaderboard"),
   googleSignin: byId("google-signin"),
+  googleLogout: byId("google-logout"),
   enterArena: byId("enter-arena"),
   leaderboardButton: byId("leaderboard-button"),
   cameraPreview: byId("camera-preview"),
@@ -121,8 +116,11 @@ const els = {
   chatInput: byId("chat-input"),
   podium: byId("podium"),
   rankList: byId("rank-list"),
+  leaderboardEmpty: byId("leaderboard-empty"),
   seasonCountdown: byId("season-countdown"),
   profileDialog: byId("profile-dialog"),
+  profileDialogTitle: byId("profile-dialog-title"),
+  authNote: byId("auth-note"),
   profileForm: byId("profile-form"),
   displayNameInput: byId("display-name-input"),
   regionInput: byId("region-input"),
@@ -238,13 +236,19 @@ function showView(view) {
 }
 
 function updateProfileUi() {
+  const rank = getRank(state.profile.elo);
   const initial = state.profile.name.trim().charAt(0).toUpperCase() || "M";
   const label = state.session.authenticated ? state.profile.name : "Guest";
   els.profileInitial.textContent = initial;
-  els.profileName.textContent = state.session.authenticated ? label : "Guest";
-  els.claimLeaderboard.textContent = state.session.authenticated ? state.profile.name : "Claim Account";
-  els.googleSignin.textContent = state.session.authenticated ? "Signed In With Google" : "Sign In With Google";
+  els.profileName.textContent = state.session.authenticated ? label : "Login";
+  els.claimLeaderboard.textContent = state.session.authenticated ? state.profile.name : "Login With Google";
+  els.profileDialogTitle.textContent = state.session.authenticated ? "Your Account" : "Login With Google";
+  els.authNote.textContent = state.session.authenticated
+    ? `Logged in with Google as ${state.session.user?.email || state.profile.name}.`
+    : "Login with Google to save ELO, wins, losses, and your display name.";
+  els.googleSignin.textContent = state.session.authenticated ? "Logged In With Google" : "Login With Google";
   els.googleSignin.disabled = state.session.authenticated;
+  els.googleLogout.hidden = !state.session.authenticated;
   els.profileElo.textContent = state.profile.elo;
   els.profileWins.textContent = state.profile.wins;
   els.profileLosses.textContent = state.profile.losses;
@@ -253,13 +257,13 @@ function updateProfileUi() {
   els.queueElo.textContent = state.profile.elo;
   els.queueRegion.textContent = state.profile.region;
   els.menuPlayerName.textContent = state.profile.name;
-  els.menuRank.textContent = getTier(state.profile.elo);
+  els.menuRank.textContent = rank.name;
   els.menuElo.textContent = state.profile.elo;
   els.menuRecord.textContent = `${state.profile.wins}W - ${state.profile.losses}L`;
   els.menuStanding.textContent = state.session.authenticated ? "Ranked" : "Unranked";
   els.menuPeak.textContent = `${Math.max(state.profile.elo, 1200)} ELO`;
-  els.menuNextRank.textContent = state.profile.elo >= 3500 ? "Maxed" : state.profile.elo >= 1800 ? "Chad" : "Slayer";
-  els.menuRankProgress.style.width = `${Math.min(100, Math.max(8, (state.profile.elo % 1800) / 18))}%`;
+  els.menuNextRank.textContent = rank.next?.name || "Maxed";
+  els.menuRankProgress.style.width = `${rank.progress}%`;
   els.displayNameInput.value = state.profile.name === "Guest" ? "" : state.profile.name;
   els.regionInput.value = state.profile.region;
 }
@@ -521,7 +525,7 @@ async function startQueue() {
   els.queueGoogle.classList.toggle("is-visible", !state.session.authenticated);
   els.queueStatus.textContent = state.session.authenticated
     ? "Entering ranked matchmaking..."
-    : "Entering guest matchmaking. Claim with Google to save ranked ELO.";
+    : "Entering guest matchmaking. Login with Google to save ranked ELO.";
 
   try {
     const result = await api("/api/queue", {
@@ -625,8 +629,9 @@ function showBotOpponent(peer) {
 
 async function setupPeerConnection(match) {
   cleanupPeer(false);
+  const iceServers = await getIceServers();
   const peer = new RTCPeerConnection({
-    iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
+    iceServers
   });
   state.peer = peer;
 
@@ -667,6 +672,14 @@ async function setupPeerConnection(match) {
   }
 
   state.signalingTimer = setInterval(pollSignals, 500);
+}
+
+async function getIceServers() {
+  try {
+    const config = await api("/api/ice");
+    if (Array.isArray(config.iceServers) && config.iceServers.length) return config.iceServers;
+  } catch {}
+  return [{ urls: "stun:stun.l.google.com:19302" }];
 }
 
 function attachDataChannel(channel) {
@@ -735,14 +748,19 @@ async function initFaceAi() {
   try {
     const visionModule = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs");
     const fileset = await visionModule.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm");
-    state.ai = await visionModule.FaceLandmarker.createFromOptions(fileset, {
+    const createLandmarker = (delegate) => visionModule.FaceLandmarker.createFromOptions(fileset, {
       baseOptions: {
         modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
-        delegate: "GPU"
+        delegate
       },
       runningMode: "VIDEO",
       numFaces: 1
     });
+    try {
+      state.ai = await createLandmarker("GPU");
+    } catch {
+      state.ai = await createLandmarker("CPU");
+    }
     return state.ai;
   } catch {
     state.ai = false;
@@ -754,7 +772,9 @@ function startScoringLoop() {
   const startedAt = performance.now();
   state.scoreSamples = [];
   els.localScore.textContent = "...";
-  els.matchStatus.textContent = `AI face rating is sampling local landmarks for ${matchScanSeconds} seconds.`;
+  els.localDom.textContent = "MediaPipe";
+  els.localFlaw.textContent = "Loading";
+  els.matchStatus.textContent = `MediaPipe face rating is sampling landmarks for ${matchScanSeconds} seconds.`;
 
   const sample = async () => {
     if (state.view !== "arena" || state.scoreSubmitted) return;
@@ -764,6 +784,8 @@ function startScoringLoop() {
       state.scoreSamples.push(score);
       const average = averageScore(state.scoreSamples);
       els.localScore.textContent = average.toFixed(1);
+    } else if (!state.scoreSamples.length) {
+      els.localScore.textContent = "...";
     }
     if (elapsed < matchScanSeconds * 1000) {
       requestAnimationFrame(sample);
@@ -778,16 +800,28 @@ async function getCurrentFaceScore() {
   const video = els.arenaVideo;
   if (!video.videoWidth || !video.videoHeight) return null;
   const ai = await initFaceAi();
-  if (!ai) return fallbackCameraScore(video);
+  if (!ai) {
+    els.localDom.textContent = "AI Offline";
+    els.localFlaw.textContent = "Model";
+    els.matchStatus.textContent = "MediaPipe failed to load. The round will submit 0 if AI cannot sample your face.";
+    return null;
+  }
 
   try {
     const result = ai.detectForVideo(video, performance.now());
     const landmarks = result.faceLandmarks?.[0];
     state.lastLandmarks = landmarks || null;
     drawFaceOverlay(landmarks);
-    return landmarks ? estimateFaceScore(landmarks) : null;
+    if (!landmarks) {
+      els.localDom.textContent = "No Face";
+      els.localFlaw.textContent = "Re-center";
+      return null;
+    }
+    return estimateFaceScore(landmarks);
   } catch {
-    return fallbackCameraScore(video);
+    els.localDom.textContent = "AI Error";
+    els.localFlaw.textContent = "Retry";
+    return null;
   }
 }
 
@@ -807,6 +841,12 @@ function estimateFaceScore(points) {
   const rightEyeOuter = p(263);
   const mouthLeft = p(61);
   const mouthRight = p(291);
+
+  if (![forehead, chin, leftJaw, rightJaw, nose, leftEyeOuter, leftEyeInner, rightEyeInner, rightEyeOuter, mouthLeft, mouthRight].every(Boolean)) {
+    els.localDom.textContent = "Partial Face";
+    els.localFlaw.textContent = "Re-center";
+    return null;
+  }
 
   const faceHeight = dist(forehead, chin);
   const faceWidth = dist(leftJaw, rightJaw);
@@ -863,14 +903,6 @@ function drawFaceOverlay(points) {
   }
 }
 
-function fallbackCameraScore(video) {
-  const pixels = video.videoWidth * video.videoHeight;
-  const quality = Math.min(1, pixels / (1280 * 720));
-  els.localDom.textContent = quality > 0.65 ? "Clear Feed" : "Low Light";
-  els.localFlaw.textContent = quality > 0.65 ? "None" : "Lighting";
-  return 5.2 + quality * 1.5;
-}
-
 function averageScore(samples) {
   if (!samples.length) return 0;
   const sorted = [...samples].sort((a, b) => a - b);
@@ -883,10 +915,12 @@ async function submitAiScore(forfeit = false) {
   if (!state.match || state.scoreSubmitted) return;
   state.scoreSubmitted = true;
   els.submitScore.disabled = true;
-  const score = forfeit ? 0 : Math.max(1, averageScore(state.scoreSamples) || 5);
+  const score = forfeit ? 0 : state.scoreSamples.length ? Math.max(1, averageScore(state.scoreSamples)) : 0;
   state.localScore = score;
   els.localScore.textContent = score.toFixed(1);
-  els.matchStatus.textContent = "Score submitted. Waiting for opponent result...";
+  els.matchStatus.textContent = score > 0
+    ? "MediaPipe score submitted. Waiting for opponent result..."
+    : "No valid MediaPipe face samples captured. Waiting for opponent result...";
 
   try {
     const result = await api(`/api/matches/${state.match.id}/score`, {
@@ -992,63 +1026,107 @@ function signInWithGoogle() {
   window.location.href = "/auth/google";
 }
 
+async function signOutOfGoogle() {
+  try {
+    await api("/auth/logout", { method: "POST" });
+  } catch {}
+  state.session = { authenticated: false, user: null };
+  state.profile = {
+    name: "Guest",
+    region: "Global",
+    elo: 1200,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    streak: 0
+  };
+  saveState();
+  updateProfileUi();
+  renderLeaderboard();
+  els.profileDialog.close();
+}
+
 async function renderLeaderboard() {
-  let players = seedPlayers;
+  let players = [];
   try {
     const data = await api("/api/leaderboard");
-    players = [...seedPlayers, ...data.players].sort((a, b) => b.elo - a.elo);
+    players = (data.players || []).map(normalizeLeaderboardPlayer);
   } catch {
-    players = [...seedPlayers];
+    players = [];
   }
 
-  if (!state.session.authenticated) {
-    players.push({
-      name: state.profile.name,
-      region: state.profile.region,
-      tier: getTier(state.profile.elo),
-      elo: state.profile.elo,
-      appeal: 5,
-      isYou: true
-    });
-  }
-
+  const selfId = state.session.user?.id;
   players = players
     .filter((player) => {
       const regionOk = state.regionFilter === "global"
         || player.region.toLowerCase() === state.regionFilter
         || (state.regionFilter === "na" && player.region === "US")
         || (state.regionFilter === "eu" && ["DE", "DK", "CZ", "GR", "PL", "EU"].includes(player.region));
-      const tierOk = player.tier === state.tierFilter || player.isYou;
-      return regionOk && tierOk;
+      const rankOk = state.rankFilter === "all" || player.rankKey === state.rankFilter;
+      return regionOk && rankOk;
     })
-    .sort((a, b) => b.elo - a.elo);
+    .sort((a, b) => b.elo - a.elo)
+    .map((player) => ({ ...player, isYou: selfId && player.id === selfId }));
 
   const topThree = players.slice(0, 3);
   els.podium.innerHTML = topThree.map((player, index) => `
     <article class="podium-card">
       <span class="podium-rank">${index + 1}</span>
       <strong>${escapeHtml(player.name)}</strong>
-      <span class="rank-meta">${escapeHtml(player.region)} &middot; ${escapeHtml(player.tier.toUpperCase())}</span>
+      <span class="rank-meta">${escapeHtml(player.region)} &middot; ${escapeHtml(player.rank)}</span>
       <small>${player.elo} ELO</small>
     </article>
   `).join("");
 
-  els.rankList.innerHTML = players.slice(0, 16).map((player, index) => `
+  els.rankList.innerHTML = players.slice(0, 50).map((player, index) => `
     <li class="${player.isYou ? "is-you" : ""}">
       <span class="rank-number">#${index + 1}</span>
       <span>
         <strong>${escapeHtml(player.name)}${player.isYou ? " (You)" : ""}</strong>
-        <span class="rank-meta">${escapeHtml(player.region)} &middot; Public Appeal ${Number(player.appeal || 5).toFixed(1)}</span>
+        <span class="rank-meta">${escapeHtml(player.region)} &middot; ${escapeHtml(player.rank)} &middot; ${player.wins || 0}W - ${player.losses || 0}L</span>
       </span>
       <span class="rank-score">${player.elo} ELO</span>
     </li>
   `).join("");
+
+  if (els.leaderboardEmpty) {
+    els.leaderboardEmpty.hidden = players.length > 0;
+    els.leaderboardEmpty.textContent = state.session.authenticated
+      ? "No ranked players match this filter yet. Play a ranked match to climb onto the board."
+      : "No ranked players match this filter yet. Login with Google and win a ranked match to appear here.";
+  }
 }
 
-function getTier(elo) {
-  if (elo >= 3500) return "chad";
-  if (elo >= 1800) return "slayer";
-  return "adam";
+function normalizeLeaderboardPlayer(player) {
+  const rank = player.rankKey ? player : getRank(player.elo);
+  return {
+    ...player,
+    rank: player.rank || rank.name,
+    rankKey: player.rankKey || rank.key,
+    nextRank: player.nextRank || rank.next?.name || "Maxed",
+    rankProgress: player.rankProgress || rank.progress
+  };
+}
+
+function getRank(elo) {
+  const score = Number(elo) || 0;
+  let current = rankLadder[0];
+  let currentIndex = 0;
+  for (let index = 0; index < rankLadder.length; index += 1) {
+    if (score >= rankLadder[index].minElo) {
+      current = rankLadder[index];
+      currentIndex = index;
+    }
+  }
+  const next = rankLadder[currentIndex + 1] || null;
+  const progress = next
+    ? ((score - current.minElo) / (next.minElo - current.minElo)) * 100
+    : 100;
+  return {
+    ...current,
+    next,
+    progress: Math.min(100, Math.max(8, Math.round(progress)))
+  };
 }
 
 function escapeHtml(value) {
@@ -1104,6 +1182,7 @@ function wireEvents() {
   els.claimButton.addEventListener("click", openProfile);
   els.claimLeaderboard.addEventListener("click", openProfile);
   els.googleSignin.addEventListener("click", signInWithGoogle);
+  els.googleLogout.addEventListener("click", signOutOfGoogle);
   els.queueGoogle.addEventListener("click", signInWithGoogle);
   els.profileForm.addEventListener("submit", saveProfile);
 
@@ -1133,10 +1212,10 @@ function wireEvents() {
     });
   });
 
-  document.querySelectorAll("[data-tier]").forEach((button) => {
+  document.querySelectorAll("[data-rank]").forEach((button) => {
     button.addEventListener("click", () => {
-      state.tierFilter = button.dataset.tier;
-      document.querySelectorAll("[data-tier]").forEach((node) => node.classList.toggle("is-active", node === button));
+      state.rankFilter = button.dataset.rank;
+      document.querySelectorAll("[data-rank]").forEach((node) => node.classList.toggle("is-active", node === button));
       renderLeaderboard();
     });
   });

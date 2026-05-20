@@ -21,13 +21,14 @@ For a full custom-domain setup, see [DEPLOYMENT.md](DEPLOYMENT.md).
 ## Gameplay
 
 1. Confirm the 18+ gate.
-2. Complete the automatic AI camera check to unlock the menu.
+2. Complete the automatic MediaPipe AI camera check to unlock the menu.
 3. Choose `1v1 Arena`.
 4. If another browser client joins, the server creates a real WebRTC match.
 5. If no one joins after a few seconds, a practice scan bot joins so the site is still playable.
-6. The 15 second scan samples local face landmarks, auto-submits a score, compares against the opponent, and calculates ELO.
+6. The 15 second MediaPipe scan samples local face landmarks, auto-submits a score, compares against the opponent, and calculates ELO.
+7. Logged-in players appear on the real leaderboard, sorted by ELO. Ranks run from `Sub-3` up to `Silent Mogger`.
 
-## Google Claim
+## Google Login
 
 Set these before starting the server:
 
@@ -39,6 +40,14 @@ $env:GOOGLE_REDIRECT_URI="http://localhost:4173/auth/google/callback"
 
 Add the same redirect URI in Google Cloud Console.
 
+For the live `maxxme.org` site, set `GOOGLE_REDIRECT_URI` to:
+
+```text
+https://maxxme.org/auth/google/callback
+```
+
+When configured, users can click `Login` or `Login With Google`, choose a Google account, and return with a saved Maxx Me profile. The server stores a 30-day login session in `data/db.json`.
+
 ## Real Deployment Notes
 
-For public internet play, deploy behind HTTPS and add a TURN server. Browser camera APIs require a secure context outside localhost, and WebRTC often needs TURN for users on strict networks.
+For public internet play, deploy behind HTTPS and add a TURN server. Browser camera APIs require a secure context outside localhost, and WebRTC often needs TURN for users on strict networks. Set `TURN_URL`, `TURN_USERNAME`, and `TURN_CREDENTIAL` in your host if you have a TURN provider.

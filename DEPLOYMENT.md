@@ -61,9 +61,18 @@ HOST=0.0.0.0
 GOOGLE_CLIENT_ID=your-google-client-id
 GOOGLE_CLIENT_SECRET=your-google-client-secret
 GOOGLE_REDIRECT_URI=https://yourdomain.com/auth/google/callback
+TURN_URL=turn:your-turn-server.com:3478
+TURN_USERNAME=your-turn-username
+TURN_CREDENTIAL=your-turn-password
 ```
 
-Usually you do not need to set `PORT` on Render or Railway because the platform provides it. If the host asks for one manually, set `PORT=4173` or the port the host gives you.
+Usually you do not need to set `PORT` on Render or Railway because the platform provides it. If the host asks for one manually, set `PORT=4173` or the port the host gives you. The TURN variables are optional, but real public video matches are more reliable with them.
+
+For your current domain, the Google redirect variable should be:
+
+```text
+GOOGLE_REDIRECT_URI=https://maxxme.org/auth/google/callback
+```
 
 ## 4. Add Your Custom Domain
 
@@ -94,20 +103,36 @@ Most beginner hosts issue HTTPS certificates automatically after the custom doma
 
 In Google Cloud Console:
 
-1. Open your OAuth client.
-2. Add this Authorized redirect URI:
+1. Create or open a project.
+2. Go to APIs & Services.
+3. Configure the OAuth consent screen.
+4. Create an OAuth Client ID for a Web application.
+5. Add this Authorized redirect URI:
 
 ```text
 https://yourdomain.com/auth/google/callback
 ```
 
-3. Make sure the hosting environment variable matches exactly:
+For Maxx Me, use:
+
+```text
+https://maxxme.org/auth/google/callback
+```
+
+6. Copy the Client ID and Client Secret into your host environment variables.
+7. Make sure the hosting environment variable matches exactly:
 
 ```text
 GOOGLE_REDIRECT_URI=https://yourdomain.com/auth/google/callback
 ```
 
 The scheme, domain, and path must match. `http://` and `https://` count as different URLs.
+
+For local testing, also add:
+
+```text
+http://localhost:4173/auth/google/callback
+```
 
 ## 7. Test It
 
@@ -118,7 +143,7 @@ After deploy:
 3. Click `1v1 Arena`.
 4. Open the same site in a second browser or another device.
 5. Queue both clients and confirm a match starts.
-6. Test Google account claim.
+6. Test Google login.
 
 ## 8. Update The Live Website
 
@@ -141,4 +166,4 @@ If you uploaded files through the GitHub website:
 
 The current `data/db.json` file is fine for a prototype. A real public site should move accounts, match history, ELO, and reports into a persistent database like Postgres.
 
-For real internet video calls, add a TURN server. WebRTC can work with STUN alone for some users, but strict networks often need TURN.
+For real internet video calls, add a TURN server. WebRTC can work with STUN alone for some users, but strict networks often need TURN. Maxx Me exposes the configured ICE servers through `/api/ice`.

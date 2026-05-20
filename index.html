@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Maxx Me</title>
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=12" />
 </head>
 <body>
   <main class="page-shell">
@@ -24,7 +24,7 @@
     <header class="top-bar">
       <button class="claim-button" id="claim-button" type="button">
         <span id="profile-initial">M</span>
-        <strong id="profile-name">Guest</strong>
+        <strong id="profile-name">Login</strong>
       </button>
     </header>
 
@@ -33,7 +33,7 @@
         <p class="season-badge">Season 1</p>
         <h1 id="site-title">MAXX ME</h1>
         <p class="privacy-note">
-          <span aria-hidden="true">&#9888;&#65039;</span>
+          <span aria-hidden="true">!</span>
           Maxx Me does not sell, store, or use your face to train AI models.
           <a href="#" aria-label="Read the privacy policy">Read the Privacy Policy</a>
           to learn more.
@@ -46,18 +46,18 @@
               <strong id="online-count">0</strong>
               online
             </span>
-            <span class="mode-icon swords" aria-hidden="true">&#9876;&#65039;</span>
+            <span class="mode-icon swords" aria-hidden="true">1V1</span>
             <strong>1v1 Arena</strong>
             <small>Ranked matchmaking</small>
             <dl class="player-card">
               <div class="player-tag">
                 <dt id="menu-player-name">Guest</dt>
-                <dd><span id="menu-rank">Subs</span> | <span id="menu-elo">1200</span> ELO</dd>
+                <dd><span id="menu-rank">Sub-5</span> | <span id="menu-elo">1200</span> ELO</dd>
               </div>
               <div><dt>Season Record</dt><dd id="menu-record">0W - 0L</dd></div>
               <div><dt>World Standing</dt><dd id="menu-standing">Unranked</dd></div>
               <div><dt>Peak</dt><dd id="menu-peak">1200 ELO</dd></div>
-              <div><dt>Next Rank</dt><dd id="menu-next-rank">Slayer</dd></div>
+              <div><dt>Next Rank</dt><dd id="menu-next-rank">Normie</dd></div>
               <span class="rank-progress"><span id="menu-rank-progress"></span></span>
             </dl>
           </button>
@@ -73,6 +73,12 @@
             <span class="mode-icon lab-icon" aria-hidden="true"></span>
             <strong>The Lab</strong>
             <small>Solo calibration</small>
+          </button>
+
+          <button class="mode-card leaderboard-mode" id="leaderboard-button" type="button">
+            <span class="mode-icon leaderboard-icon" aria-hidden="true">#</span>
+            <strong>Leaderboard</strong>
+            <small>Ranks and ELO</small>
           </button>
         </section>
 
@@ -152,7 +158,7 @@
         <p id="queue-status">Scanning live arena...</p>
         <p class="queue-hint">No one online? A practice scan opens after a few seconds.</p>
       <div class="queue-progress" aria-hidden="true"><span id="queue-fill"></span></div>
-      <button class="primary-button google-queue" id="queue-google" type="button">Claim With Google</button>
+      <button class="primary-button google-queue" id="queue-google" type="button">Login With Google</button>
         <dl class="queue-stats">
           <div>
             <dt>Region</dt>
@@ -225,8 +231,8 @@
       <div class="match-console">
         <div>
           <p class="kicker">Live Match</p>
-          <h2 id="match-title">AI Scan Round</h2>
-          <p id="match-status">The round ends automatically after the AI scan.</p>
+          <h2 id="match-title">MediaPipe AI Round</h2>
+          <p id="match-status">The round ends automatically after MediaPipe samples your face landmarks.</p>
         </div>
         <div class="match-actions">
           <button class="primary-button" id="submit-score" type="button" hidden>Auto AI Score</button>
@@ -250,7 +256,7 @@
       <div class="leaderboard-shell">
         <div class="leaderboard-header">
           <button class="back-button" data-view="home" type="button">&larr; Back To Lobby</button>
-          <button class="claim-button compact-claim" id="claim-leaderboard" type="button">Claim Account</button>
+          <button class="claim-button compact-claim" id="claim-leaderboard" type="button">Login With Google</button>
         </div>
 
         <div class="season-card">
@@ -272,12 +278,21 @@
         </div>
 
         <div class="rank-tabs" role="tablist" aria-label="Rank class">
-          <button class="is-active" data-tier="adam" type="button">Adam</button>
-          <button data-tier="slayer" type="button">Slayer</button>
-          <button data-tier="chad" type="button">Chad</button>
+          <button class="is-active" data-rank="all" type="button">All</button>
+          <button data-rank="sub-3" type="button">Sub-3</button>
+          <button data-rank="sub-4" type="button">Sub-4</button>
+          <button data-rank="sub-5" type="button">Sub-5</button>
+          <button data-rank="normie" type="button">Normie</button>
+          <button data-rank="prettyboy" type="button">Prettyboy</button>
+          <button data-rank="chadlite" type="button">Chadlite</button>
+          <button data-rank="chad" type="button">Chad</button>
+          <button data-rank="mogger" type="button">Mogger</button>
+          <button data-rank="elite-mogger" type="button">Elite Mogger</button>
+          <button data-rank="silent-mogger" type="button">Silent Mogger</button>
         </div>
 
         <div class="podium" id="podium"></div>
+        <p class="leaderboard-empty" id="leaderboard-empty" hidden>No ranked players yet.</p>
         <ol class="rank-list" id="rank-list"></ol>
       </div>
     </section>
@@ -287,7 +302,8 @@
     <form method="dialog" class="dialog-panel" id="profile-form">
       <button class="close-button" value="close" aria-label="Close profile">&times;</button>
       <p class="kicker">Account</p>
-      <h2 id="profile-dialog-title">Claim Account</h2>
+      <h2 id="profile-dialog-title">Login With Google</h2>
+      <p class="auth-note" id="auth-note">Login with Google to save ELO, wins, losses, and your display name.</p>
       <label>
         Display name
         <input id="display-name-input" type="text" maxlength="20" autocomplete="nickname" placeholder="Guest" />
@@ -300,7 +316,8 @@
           <option value="EU">EU</option>
         </select>
       </label>
-      <button class="google-button" id="google-signin" type="button">Sign In With Google</button>
+      <button class="google-button" id="google-signin" type="button">Login With Google</button>
+      <button class="logout-button" id="google-logout" type="button" hidden>Log Out</button>
       <dl class="profile-stats">
         <div><dt>ELO</dt><dd id="profile-elo">1200</dd></div>
         <div><dt>Wins</dt><dd id="profile-wins">0</dd></div>
@@ -338,6 +355,6 @@
     </form>
   </dialog>
 
-  <script src="script.js?v=9"></script>
+  <script src="script.js?v=12"></script>
 </body>
 </html>
