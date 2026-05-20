@@ -5,22 +5,30 @@ const clientIdKey = "maxxme-client-id";
 const matchScanSeconds = 15;
 const mediaPipeSources = [
   {
+    name: "Maxx Me local MediaPipe",
+    module: "/vendor/mediapipe/tasks-vision/0.10.35/vision_bundle.mjs",
+    wasm: "/vendor/mediapipe/tasks-vision/0.10.35/wasm",
+    model: "/vendor/mediapipe/models/face_landmarker.task"
+  },
+  {
     name: "jsDelivr 0.10.35",
     module: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/vision_bundle.mjs",
-    wasm: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm"
+    wasm: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm",
+    model: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task"
   },
   {
     name: "unpkg 0.10.35",
     module: "https://unpkg.com/@mediapipe/tasks-vision@0.10.35/vision_bundle.mjs",
-    wasm: "https://unpkg.com/@mediapipe/tasks-vision@0.10.35/wasm"
+    wasm: "https://unpkg.com/@mediapipe/tasks-vision@0.10.35/wasm",
+    model: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task"
   },
   {
     name: "jsDelivr 0.10.21",
     module: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs",
-    wasm: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm"
+    wasm: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm",
+    model: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task"
   }
 ];
-const faceLandmarkerModelUrl = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task";
 const rankLadder = [
   { key: "sub-3", name: "Sub-3", minElo: 0 },
   { key: "sub-4", name: "Sub-4", minElo: 900 },
@@ -778,7 +786,7 @@ async function initFaceAi() {
       const fileset = await visionModule.FilesetResolver.forVisionTasks(source.wasm);
       const createLandmarker = (delegate) => visionModule.FaceLandmarker.createFromOptions(fileset, {
         baseOptions: {
-          modelAssetPath: faceLandmarkerModelUrl,
+          modelAssetPath: source.model,
           delegate
         },
         runningMode: "VIDEO",

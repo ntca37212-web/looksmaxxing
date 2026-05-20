@@ -1,0 +1,48 @@
+{
+  "accounts": {},
+  "sessions": {},
+  "matchHistory": [
+    {
+      "id": "m_7e1268071ac6509497649ab753c8a6b2",
+      "createdAt": "2026-05-19T03:22:02.539Z",
+      "finishedAt": "2026-05-19T03:22:02.544Z",
+      "players": [
+        {
+          "name": "A",
+          "userId": null,
+          "score": 7.4,
+          "eloDelta": 24,
+          "outcome": "win"
+        },
+        {
+          "name": "B",
+          "userId": null,
+          "score": 6.1,
+          "eloDelta": -24,
+          "outcome": "loss"
+        }
+      ]
+    },
+    {
+      "id": "m_ee5ab9f288159281c9ede94918cef40a",
+      "createdAt": "2026-05-19T03:22:16.374Z",
+      "finishedAt": "2026-05-19T03:22:16.377Z",
+      "players": [
+        {
+          "name": "C",
+          "userId": null,
+          "score": 7.9,
+          "eloDelta": 24,
+          "outcome": "win"
+        },
+        {
+          "name": "D",
+          "userId": null,
+          "score": 6.2,
+          "eloDelta": -24,
+          "outcome": "loss"
+        }
+      ]
+    }
+  ]
+}

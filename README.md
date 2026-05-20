@@ -28,6 +28,8 @@ For a full custom-domain setup, see [DEPLOYMENT.md](DEPLOYMENT.md).
 6. The 15 second MediaPipe scan samples local face landmarks, auto-submits a score, compares against the opponent, and calculates ELO.
 7. Logged-in players appear on the real leaderboard, sorted by ELO. Ranks run from `Sub-3` up to `Silent Mogger`.
 
+MediaPipe assets are vendored in `vendor/mediapipe` so camera checks can load the AI model from the same domain before trying CDN backups.
+
 ## Google Login
 
 Set these before starting the server:
