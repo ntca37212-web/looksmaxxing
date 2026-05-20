@@ -28,9 +28,8 @@ const waiting = [];
 const queueResults = new Map();
 const matches = new Map();
 const presence = new Map();
-const botNames = ["MaxxBot-7", "ScanLord", "JawlineAI", "ArenaNPC", "SymmetryBot", "TiltHunter"];
 const presenceTtlMs = 45000;
-const waitingTtlMs = 90000;
+const waitingTtlMs = 1000 * 60 * 30;
 const sessionTtlMs = 1000 * 60 * 60 * 24 * 30;
 const rankLadder = [
   { key: "sub-3", name: "Sub-3", minElo: 0 },
@@ -443,28 +442,8 @@ function handleQueuePoll(req, res, id) {
     return;
   }
   const playerIndex = waiting.findIndex((player) => player.id === id);
-  if (playerIndex >= 0 && Date.now() - waiting[playerIndex].joinedAt > 8000) {
-    const participant = waiting.splice(playerIndex, 1)[0];
-    const match = createMatch(participant, createBotParticipant(participant));
-    sendJson(res, 200, { match: makeMatchPayload(match, participant.id) });
-    return;
-  }
   const stillWaiting = playerIndex >= 0;
   sendJson(res, 200, { waiting: stillWaiting });
-}
-
-function createBotParticipant(human) {
-  const names = botNames.filter((name) => name !== human.name);
-  return {
-    id: makeId("bot_"),
-    userId: null,
-    name: names[Math.floor(Math.random() * names.length)] || "MaxxBot",
-    region: human.region || "Global",
-    elo: Math.max(100, Math.round(human.elo + (Math.random() * 180 - 90))),
-    ranked: false,
-    bot: true,
-    joinedAt: Date.now()
-  };
 }
 
 function createMatch(a, b) {
@@ -493,8 +472,7 @@ function makeMatchPayload(match, participantId) {
       name: peer.name,
       region: peer.region,
       elo: peer.elo,
-      ranked: peer.ranked,
-      bot: Boolean(peer.bot)
+      ranked: peer.ranked
     }
   };
 }
@@ -535,16 +513,6 @@ async function handleScore(req, res, matchId) {
     forfeit: Boolean(body.forfeit),
     submittedAt: Date.now()
   };
-
-  const peerId = match.order.find((id) => id !== body.participantId);
-  const peer = match.participants[peerId];
-  if (peer?.bot && !match.scores[peerId]) {
-    match.scores[peerId] = {
-      score: Number((5.1 + Math.random() * 3.3).toFixed(1)),
-      forfeit: false,
-      submittedAt: Date.now()
-    };
-  }
 
   if (Object.keys(match.scores).length >= 2 && !match.result) {
     finalizeMatch(match);

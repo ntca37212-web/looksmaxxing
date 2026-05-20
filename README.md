@@ -24,8 +24,8 @@ For a full custom-domain setup, see [DEPLOYMENT.md](DEPLOYMENT.md).
 2. Complete the automatic MediaPipe AI camera check to unlock the menu.
 3. Choose `1v1 Arena`.
 4. If another browser client joins, the server creates a real WebRTC match.
-5. If no one joins after a few seconds, a practice scan bot joins so the site is still playable.
-6. The 15 second MediaPipe scan samples local face landmarks, auto-submits a score, compares against the opponent, and calculates ELO.
+5. Matchmaking waits for another real browser client. The app no longer spawns AI practice bots.
+6. The 15 second MediaPipe scan samples local face landmarks, lets players cover the camera to refresh their rating, auto-submits a score, compares against the opponent, and calculates ELO.
 7. Logged-in players appear on the real leaderboard, sorted by ELO. Ranks run from `Sub-3` up to `Silent Mogger`.
 
 MediaPipe assets are vendored in `vendor/mediapipe` so camera checks can load the AI model from the same domain before trying CDN backups.

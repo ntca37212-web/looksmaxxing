@@ -79,6 +79,8 @@ const state = {
   scoreSamples: [],
   localScore: null,
   lastLandmarks: null,
+  coverFrames: 0,
+  lastRatingRefreshAt: 0,
   scoreSubmitted: false,
   regionFilter: "global",
   rankFilter: "all"
@@ -588,8 +590,8 @@ function pollQueue() {
     state.queueProgress = Math.min(92, state.queueProgress + 4 + Math.random() * 6);
     els.queueFill.style.width = `${state.queueProgress}%`;
     els.queueStatus.textContent = state.queueProgress > 55
-      ? "Waiting for another live user. Practice bot will join if nobody appears."
-      : "Scanning live arena...";
+      ? "Waiting for another real player. Keep this tab open."
+      : "Scanning live arena for real players...";
 
     try {
       const result = await api(`/api/queue/${state.queueParticipantId}`);
@@ -597,6 +599,10 @@ function pollQueue() {
         stopQueue();
         els.queueFill.style.width = "100%";
         startMatch(result.match);
+      } else if (result.waiting === false) {
+        stopQueue();
+        els.queueStatus.textContent = "Queue refreshed. Rejoining live matchmaking...";
+        setTimeout(startQueue, 700);
       }
     } catch (error) {
       stopQueue();
@@ -616,6 +622,8 @@ async function startMatch(match) {
   state.scoreSamples = [];
   state.localScore = null;
   state.lastLandmarks = null;
+  state.coverFrames = 0;
+  state.lastRatingRefreshAt = 0;
   state.scoreSubmitted = false;
   els.localScore.textContent = "--";
   els.remoteScore.textContent = "--";
@@ -631,7 +639,7 @@ async function startMatch(match) {
   els.arenaPlayerElo.textContent = state.profile.elo;
   els.opponentName.textContent = match.peer.name;
   els.opponentElo.textContent = match.peer.elo;
-  els.matchStatus.textContent = match.peer.bot ? "Practice opponent loaded. 15 second AI scan starts now." : "Connecting cameras with WebRTC...";
+  els.matchStatus.textContent = "Connecting cameras with WebRTC...";
   els.chatLog.innerHTML = "<p><strong>System</strong> Match connected. Keep it clean.</p>";
 
   if (state.localStream) {
@@ -641,24 +649,9 @@ async function startMatch(match) {
     els.arenaPlaceholder.hidden = false;
   }
 
-  if (match.peer.bot) {
-    showBotOpponent(match.peer);
-  } else {
-    await setupPeerConnection(match);
-  }
+  await setupPeerConnection(match);
   startMatchTimer();
   startScoringLoop();
-}
-
-function showBotOpponent(peer) {
-  els.remoteVideo.classList.remove("is-live");
-  els.opponentAvatar.classList.remove("has-video");
-  els.opponentAvatar.style.background = `
-    linear-gradient(160deg, rgba(72, 217, 255, 0.18), transparent),
-    radial-gradient(circle at 50% 36%, rgba(255, 255, 255, 0.13), transparent 8rem),
-    linear-gradient(135deg, #111827, #1e1230)
-  `;
-  addChatMessage(peer.name, "practice scan engaged");
 }
 
 async function setupPeerConnection(match) {
@@ -814,17 +807,21 @@ async function initFaceAi() {
 function startScoringLoop() {
   const startedAt = performance.now();
   state.scoreSamples = [];
+  state.coverFrames = 0;
+  state.lastRatingRefreshAt = 0;
   els.localScore.textContent = "...";
   els.localDom.textContent = "MediaPipe";
   els.localFlaw.textContent = "Loading";
-  els.matchStatus.textContent = `MediaPipe face rating is sampling landmarks for ${matchScanSeconds} seconds.`;
+  els.matchStatus.textContent = `MediaPipe face rating is sampling for ${matchScanSeconds} seconds. Cover the camera briefly to refresh your rating.`;
 
   const sample = async () => {
     if (state.view !== "arena" || state.scoreSubmitted) return;
     const elapsed = performance.now() - startedAt;
-    const score = await getCurrentFaceScore();
-    if (score) {
-      state.scoreSamples.push(score);
+    const sampleScore = await getCurrentFaceScore();
+    if (sampleScore?.refreshed) {
+      els.localScore.textContent = "...";
+    } else if (sampleScore?.score) {
+      state.scoreSamples.push(sampleScore.score);
       const average = averageScore(state.scoreSamples);
       els.localScore.textContent = average.toFixed(1);
     } else if (!state.scoreSamples.length) {
@@ -842,11 +839,12 @@ function startScoringLoop() {
 async function getCurrentFaceScore() {
   const video = els.arenaVideo;
   if (!video.videoWidth || !video.videoHeight) return null;
+  const frameQuality = getFrameQuality(video);
   const ai = await initFaceAi();
   if (!ai) {
     els.localDom.textContent = "AI Offline";
     els.localFlaw.textContent = "Model";
-    els.matchStatus.textContent = "MediaPipe failed to load. The round will submit 0 if AI cannot sample your face.";
+    els.matchStatus.textContent = "AI model is not ready. Make sure the vendor folder deployed, then refresh.";
     return null;
   }
 
@@ -855,12 +853,15 @@ async function getCurrentFaceScore() {
     const landmarks = result.faceLandmarks?.[0];
     state.lastLandmarks = landmarks || null;
     drawFaceOverlay(landmarks);
+    if (handleRatingRefreshGesture(landmarks, frameQuality)) {
+      return { refreshed: true };
+    }
     if (!landmarks) {
       els.localDom.textContent = "No Face";
-      els.localFlaw.textContent = "Re-center";
+      els.localFlaw.textContent = frameQuality.lowDetail ? "Covered" : "Re-center";
       return null;
     }
-    return estimateFaceScore(landmarks);
+    return estimateFaceScore(landmarks, frameQuality);
   } catch {
     els.localDom.textContent = "AI Error";
     els.localFlaw.textContent = "Retry";
@@ -868,45 +869,168 @@ async function getCurrentFaceScore() {
   }
 }
 
-function estimateFaceScore(points) {
+function getFrameQuality(video) {
+  const canvas = getFrameQuality.canvas || (getFrameQuality.canvas = document.createElement("canvas"));
+  const width = 36;
+  const height = 24;
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(video, 0, 0, width, height);
+  const data = ctx.getImageData(0, 0, width, height).data;
+  let brightness = 0;
+  let contrast = 0;
+  const luma = [];
+  for (let index = 0; index < data.length; index += 4) {
+    const value = (data[index] * 0.299) + (data[index + 1] * 0.587) + (data[index + 2] * 0.114);
+    brightness += value;
+    luma.push(value);
+  }
+  brightness /= luma.length;
+  for (const value of luma) contrast += Math.abs(value - brightness);
+  contrast /= luma.length;
+
+  let edge = 0;
+  for (let y = 1; y < height; y += 1) {
+    for (let x = 1; x < width; x += 1) {
+      const current = luma[y * width + x];
+      edge += Math.abs(current - luma[y * width + x - 1]) + Math.abs(current - luma[(y - 1) * width + x]);
+    }
+  }
+  edge /= (width - 1) * (height - 1) * 2;
+
+  return {
+    brightness,
+    contrast,
+    edge,
+    dark: brightness < 34,
+    washed: brightness > 226 && contrast < 15,
+    lowDetail: contrast < 13 || edge < 5.5
+  };
+}
+
+function handleRatingRefreshGesture(points, quality) {
+  const missingAfterRating = !points && state.scoreSamples.length > 0;
+  const looksCovered = missingAfterRating && (quality.dark || quality.washed || quality.lowDetail);
+  state.coverFrames = missingAfterRating
+    ? state.coverFrames + (looksCovered ? 2 : 1)
+    : Math.max(0, state.coverFrames - 2);
+  const canRefresh = performance.now() - state.lastRatingRefreshAt > 1800;
+  if (state.coverFrames >= 6 && canRefresh) {
+    state.scoreSamples = [];
+    state.localScore = null;
+    state.lastRatingRefreshAt = performance.now();
+    state.coverFrames = 0;
+    els.localDom.textContent = "Refresh";
+    els.localFlaw.textContent = "Uncover";
+    els.matchStatus.textContent = "Rating refreshed. Uncover the camera and hold your face still.";
+    return true;
+  }
+  return false;
+}
+
+function estimateFaceScore(points, quality) {
   const p = (index) => points[index];
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const ideal = (value, target, range) => 1 - clamp(Math.abs(value - target) / range, 0, 1);
 
   const forehead = p(10);
   const chin = p(152);
   const leftJaw = p(234);
   const rightJaw = p(454);
   const nose = p(1);
+  const noseBase = p(2);
+  const browCenter = p(168);
   const leftEyeOuter = p(33);
   const leftEyeInner = p(133);
+  const leftEyeUpper = p(159);
+  const leftEyeLower = p(145);
   const rightEyeInner = p(362);
   const rightEyeOuter = p(263);
+  const rightEyeUpper = p(386);
+  const rightEyeLower = p(374);
   const mouthLeft = p(61);
   const mouthRight = p(291);
+  const mouthUpper = p(13);
+  const mouthLower = p(14);
+  const leftBrow = p(105);
+  const rightBrow = p(334);
+  const leftCheek = p(50);
+  const rightCheek = p(280);
+  const leftMidCheek = p(123);
+  const rightMidCheek = p(352);
 
-  if (![forehead, chin, leftJaw, rightJaw, nose, leftEyeOuter, leftEyeInner, rightEyeInner, rightEyeOuter, mouthLeft, mouthRight].every(Boolean)) {
+  if (![forehead, chin, leftJaw, rightJaw, nose, noseBase, browCenter, leftEyeOuter, leftEyeInner, leftEyeUpper, leftEyeLower, rightEyeInner, rightEyeOuter, rightEyeUpper, rightEyeLower, mouthLeft, mouthRight, mouthUpper, mouthLower, leftBrow, rightBrow, leftCheek, rightCheek, leftMidCheek, rightMidCheek].every(Boolean)) {
     els.localDom.textContent = "Partial Face";
     els.localFlaw.textContent = "Re-center";
     return null;
   }
 
-  const faceHeight = dist(forehead, chin);
-  const faceWidth = dist(leftJaw, rightJaw);
-  const symmetry = 1 - clamp(Math.abs(dist(nose, leftJaw) - dist(nose, rightJaw)) / faceWidth, 0, 1);
-  const jaw = clamp((faceWidth / faceHeight - 0.62) / 0.18, 0, 1);
+  const faceHeight = Math.max(0.001, dist(forehead, chin));
+  const faceWidth = Math.max(0.001, dist(leftJaw, rightJaw));
+  const midX = (leftJaw.x + rightJaw.x) / 2;
+  const yaw = (nose.x - midX) / faceWidth;
+  const roll = Math.abs((leftEyeOuter.y - rightEyeOuter.y) / Math.max(0.001, dist(leftEyeOuter, rightEyeOuter)));
+  const center = 1 - clamp(Math.hypot(nose.x - 0.5, nose.y - 0.5) / 0.32, 0, 1);
+  const pose = 1 - clamp(Math.abs(yaw) * 3.3 + roll * 2.1, 0, 1);
+
+  const pairBalance = [
+    [leftJaw, rightJaw],
+    [leftEyeOuter, rightEyeOuter],
+    [leftEyeInner, rightEyeInner],
+    [leftEyeUpper, rightEyeUpper],
+    [leftEyeLower, rightEyeLower],
+    [leftBrow, rightBrow],
+    [leftCheek, rightCheek],
+    [leftMidCheek, rightMidCheek],
+    [mouthLeft, mouthRight]
+  ].map(([left, right]) => 1 - clamp(Math.abs(dist(nose, left) - dist(nose, right)) / faceWidth, 0, 1));
+  const symmetry = pairBalance.reduce((sum, value) => sum + value, 0) / pairBalance.length;
+
+  const jawRatio = faceWidth / faceHeight;
+  const jaw = ideal(jawRatio, 0.72, 0.13);
+  const cheekRatio = dist(leftCheek, rightCheek) / faceWidth;
+  const cheek = ideal(cheekRatio, 0.76, 0.16);
   const eyeWidth = (dist(leftEyeOuter, leftEyeInner) + dist(rightEyeInner, rightEyeOuter)) / 2;
   const eyeBalance = 1 - clamp(Math.abs(dist(nose, leftEyeInner) - dist(nose, rightEyeInner)) / faceWidth, 0, 1);
-  const eyeScale = clamp((eyeWidth / faceWidth - 0.105) / 0.055, 0, 1);
-  const mouthBalance = 1 - clamp(Math.abs(dist(nose, mouthLeft) - dist(nose, mouthRight)) / faceWidth, 0, 1);
-  const tilt = 1 - clamp(Math.abs((leftEyeOuter.y - leftEyeInner.y) - (rightEyeInner.y - rightEyeOuter.y)) * 8, 0, 1);
-  const center = 1 - clamp(Math.hypot(nose.x - 0.5, nose.y - 0.5) / 0.32, 0, 1);
+  const eyeScale = ideal(eyeWidth / faceWidth, 0.145, 0.06);
+  const eyeSpacing = ideal(dist(leftEyeInner, rightEyeInner) / faceWidth, 0.25, 0.08);
+  const leftTilt = (leftEyeInner.y - leftEyeOuter.y) / Math.max(0.001, dist(leftEyeInner, leftEyeOuter));
+  const rightTilt = (rightEyeOuter.y - rightEyeInner.y) / Math.max(0.001, dist(rightEyeOuter, rightEyeInner));
+  const canthal = ideal((leftTilt + rightTilt) / 2, 0.08, 0.18);
+  const mouthWidth = dist(mouthLeft, mouthRight) / faceWidth;
+  const mouthOpenness = dist(mouthUpper, mouthLower) / faceHeight;
+  const mouth = ideal(mouthWidth, 0.38, 0.14) * (1 - clamp(Math.max(0, mouthOpenness - 0.055) * 5, 0, 0.22));
+  const upperThird = dist(forehead, browCenter);
+  const middleThird = dist(browCenter, noseBase);
+  const lowerThird = dist(noseBase, chin);
+  const thirdsAverage = (upperThird + middleThird + lowerThird) / 3;
+  const thirds = 1 - clamp((Math.abs(upperThird - thirdsAverage) + Math.abs(middleThird - thirdsAverage) + Math.abs(lowerThird - thirdsAverage)) / faceHeight, 0, 1);
+  const qualityScore = quality
+    ? clamp(((quality.contrast - 8) / 28) * 0.55 + ((quality.edge - 4) / 14) * 0.45, 0, 1)
+    : 0.8;
 
-  const weighted = (symmetry * 0.27) + (jaw * 0.18) + (eyeBalance * 0.16) + (eyeScale * 0.13) + (mouthBalance * 0.12) + (tilt * 0.08) + (center * 0.06);
-  const score = clamp(1 + weighted * 8.8, 1, 9.9);
-  els.localDom.textContent = symmetry > 0.7 ? "Strong Jaw" : "Balanced";
-  els.localFlaw.textContent = center < 0.52 ? "Re-center" : tilt < 0.72 ? "Tilt" : "None";
-  return score;
+  const metrics = [
+    { label: "Symmetry", value: symmetry, weight: 0.19 },
+    { label: "Jaw", value: jaw, weight: 0.14 },
+    { label: "Cheek", value: cheek, weight: 0.1 },
+    { label: "Eye Balance", value: eyeBalance, weight: 0.12 },
+    { label: "Eye Scale", value: eyeScale, weight: 0.09 },
+    { label: "Canthal", value: canthal, weight: 0.08 },
+    { label: "Eye Spacing", value: eyeSpacing, weight: 0.07 },
+    { label: "Mouth", value: mouth, weight: 0.07 },
+    { label: "Thirds", value: thirds, weight: 0.08 },
+    { label: "Pose", value: pose, weight: 0.04 },
+    { label: "Frame", value: qualityScore, weight: 0.02 }
+  ];
+  const weighted = metrics.reduce((sum, metric) => sum + metric.value * metric.weight, 0);
+  const score = clamp(1.2 + weighted * 8.7 + center * 0.35, 1, 9.9);
+  const strongest = [...metrics].sort((a, b) => b.value - a.value)[0];
+  const weakest = [...metrics].filter((metric) => metric.label !== "Frame").sort((a, b) => a.value - b.value)[0];
+  els.localDom.textContent = strongest?.label || "Balanced";
+  els.localFlaw.textContent = center < 0.45 ? "Re-center" : qualityScore < 0.32 ? "Lighting" : weakest?.label || "None";
+  return { score, confidence: qualityScore, metrics };
 }
 
 function drawFaceOverlay(points) {
