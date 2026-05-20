@@ -3,6 +3,24 @@ const adultKey = "maxxme-adult-ok";
 const cameraVerifiedKey = "maxxme-camera-verified";
 const clientIdKey = "maxxme-client-id";
 const matchScanSeconds = 15;
+const mediaPipeSources = [
+  {
+    name: "jsDelivr 0.10.35",
+    module: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/vision_bundle.mjs",
+    wasm: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm"
+  },
+  {
+    name: "unpkg 0.10.35",
+    module: "https://unpkg.com/@mediapipe/tasks-vision@0.10.35/vision_bundle.mjs",
+    wasm: "https://unpkg.com/@mediapipe/tasks-vision@0.10.35/wasm"
+  },
+  {
+    name: "jsDelivr 0.10.21",
+    module: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/vision_bundle.mjs",
+    wasm: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm"
+  }
+];
+const faceLandmarkerModelUrl = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task";
 const rankLadder = [
   { key: "sub-3", name: "Sub-3", minElo: 0 },
   { key: "sub-4", name: "Sub-4", minElo: 900 },
@@ -48,6 +66,8 @@ const state = {
   localStream: null,
   remoteStream: null,
   ai: null,
+  aiLoadError: "",
+  aiSource: "",
   scoreSamples: [],
   localScore: null,
   lastLandmarks: null,
@@ -322,7 +342,10 @@ async function startCameraCheck({ requireVerification = true } = {}) {
   }
 
   try {
-    if (state.ai === false) state.ai = null;
+    if (state.ai === false) {
+      state.ai = null;
+      state.aiLoadError = "";
+    }
     state.localStream = await navigator.mediaDevices.getUserMedia({
       video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
       audio: true
@@ -332,7 +355,7 @@ async function startCameraCheck({ requireVerification = true } = {}) {
     els.cameraPlaceholder.hidden = true;
     els.permissionHelp.hidden = true;
     els.cameraStatus.textContent = requireVerification
-      ? "AI connected. Center your face to begin."
+      ? "Camera connected. Loading AI face model..."
       : "Camera connected.";
     if (requireVerification && !state.cameraVerified) startAutoCameraChallenge();
   } catch {
@@ -394,6 +417,9 @@ async function getCameraCheckLandmarks() {
     return { modelReady: true, points: null };
   }
 
+  if (!state.ai && state.ai !== false && state.view === "camera") {
+    els.cameraStatus.textContent = "Downloading AI face model. This can take a few seconds.";
+  }
   const ai = await initFaceAi();
   if (!ai) return { modelReady: false, points: null };
 
@@ -457,7 +483,7 @@ function startAutoCameraChallenge() {
 
     if (!modelReady) {
       els.retryCamera.hidden = false;
-      els.cameraStatus.textContent = "AI model could not load. Check your connection, then retry.";
+      els.cameraStatus.textContent = "AI model could not load from the CDN. Tap retry to use the backup loader.";
       return;
     }
 
@@ -745,27 +771,36 @@ function cleanupPeer(stopLocalCamera = false) {
 
 async function initFaceAi() {
   if (state.ai || state.ai === false) return state.ai;
-  try {
-    const visionModule = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/vision_bundle.mjs");
-    const fileset = await visionModule.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm");
-    const createLandmarker = (delegate) => visionModule.FaceLandmarker.createFromOptions(fileset, {
-      baseOptions: {
-        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
-        delegate
-      },
-      runningMode: "VIDEO",
-      numFaces: 1
-    });
+  let lastError = null;
+  for (const source of mediaPipeSources) {
     try {
-      state.ai = await createLandmarker("GPU");
-    } catch {
-      state.ai = await createLandmarker("CPU");
+      const visionModule = await import(source.module);
+      const fileset = await visionModule.FilesetResolver.forVisionTasks(source.wasm);
+      const createLandmarker = (delegate) => visionModule.FaceLandmarker.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: faceLandmarkerModelUrl,
+          delegate
+        },
+        runningMode: "VIDEO",
+        numFaces: 1
+      });
+      try {
+        state.ai = await createLandmarker("GPU");
+      } catch {
+        state.ai = await createLandmarker("CPU");
+      }
+      state.aiSource = source.name;
+      state.aiLoadError = "";
+      return state.ai;
+    } catch (error) {
+      lastError = error;
     }
-    return state.ai;
-  } catch {
-    state.ai = false;
-    return false;
   }
+
+  state.ai = false;
+  state.aiLoadError = lastError?.message || "MediaPipe failed to load.";
+  console.warn("MediaPipe failed to load.", state.aiLoadError);
+  return false;
 }
 
 function startScoringLoop() {
