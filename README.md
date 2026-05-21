@@ -26,7 +26,9 @@ For a full custom-domain setup, see [DEPLOYMENT.md](DEPLOYMENT.md).
 4. If another browser client joins, the server creates a real WebRTC match.
 5. Matchmaking waits for another real browser client. The app no longer spawns AI practice bots.
 6. The 15 second MediaPipe scan samples local face landmarks, lets players cover the camera to refresh their rating, auto-submits a score, compares against the opponent, and calculates ELO.
-7. Logged-in players appear on the real leaderboard, sorted by ELO. Ranks run from `Sub-3` up to `Silent Mogger`.
+7. Customs lets players host or join private room-code 1v1s with no ELO changes.
+8. The Lab runs solo MediaPipe scans for practice without matchmaking.
+9. Logged-in players appear on the real leaderboard, sorted by ELO. Ranks run from `Sub-3` up to `Silent Mogger`, with rank icons in the UI.
 
 MediaPipe assets are vendored in `vendor/mediapipe` so camera checks can load the AI model from the same domain before trying CDN backups.
 

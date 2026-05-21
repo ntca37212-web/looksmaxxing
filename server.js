@@ -26,22 +26,23 @@ const sessions = new Map();
 const oauthStates = new Map();
 const waiting = [];
 const queueResults = new Map();
+const customRooms = new Map();
 const matches = new Map();
 const presence = new Map();
 const presenceTtlMs = 45000;
 const waitingTtlMs = 1000 * 60 * 30;
 const sessionTtlMs = 1000 * 60 * 60 * 24 * 30;
 const rankLadder = [
-  { key: "sub-3", name: "Sub-3", minElo: 0 },
-  { key: "sub-4", name: "Sub-4", minElo: 900 },
-  { key: "sub-5", name: "Sub-5", minElo: 1100 },
-  { key: "normie", name: "Normie", minElo: 1300 },
-  { key: "prettyboy", name: "Prettyboy", minElo: 1500 },
-  { key: "chadlite", name: "Chadlite", minElo: 1800 },
-  { key: "chad", name: "Chad", minElo: 2100 },
-  { key: "mogger", name: "Mogger", minElo: 2500 },
-  { key: "elite-mogger", name: "Elite Mogger", minElo: 3000 },
-  { key: "silent-mogger", name: "Silent Mogger", minElo: 3600 }
+  { key: "sub-3", name: "Sub-3", icon: "🪨", minElo: 0 },
+  { key: "sub-4", name: "Sub-4", icon: "🌱", minElo: 900 },
+  { key: "sub-5", name: "Sub-5", icon: "🔰", minElo: 1100 },
+  { key: "normie", name: "Normie", icon: "🙂", minElo: 1300 },
+  { key: "prettyboy", name: "Prettyboy", icon: "✨", minElo: 1500 },
+  { key: "chadlite", name: "Chadlite", icon: "⚔️", minElo: 1800 },
+  { key: "chad", name: "Chad", icon: "🗿", minElo: 2100 },
+  { key: "mogger", name: "Mogger", icon: "💎", minElo: 2500 },
+  { key: "elite-mogger", name: "Elite Mogger", icon: "👑", minElo: 3000 },
+  { key: "silent-mogger", name: "Silent Mogger", icon: "🥷", minElo: 3600 }
 ];
 
 function makeId(prefix = "") {
@@ -183,6 +184,7 @@ function publicUser(account) {
     draws: account.draws,
     streak: account.streak,
     rank: rank.name,
+    rankIcon: rank.icon,
     rankKey: rank.key,
     nextRank: rank.next?.name || "Maxed",
     nextRankElo: rank.next?.minElo || null,
@@ -226,6 +228,12 @@ function cleanupRealtimeState() {
 
   for (let index = waiting.length - 1; index >= 0; index -= 1) {
     if (now - waiting[index].joinedAt > waitingTtlMs) waiting.splice(index, 1);
+  }
+
+  for (const [code, room] of customRooms) {
+    if (now - room.createdAt > waitingTtlMs || (room.matchId && now - room.updatedAt > 120000)) {
+      customRooms.delete(code);
+    }
   }
 
   for (const [id, match] of matches) {
@@ -366,6 +374,7 @@ async function handleGoogleCallback(req, res, url) {
     draws: existing.draws || 0,
     streak: existing.streak || 0,
     appeal: existing.appeal || 5,
+    lastLoginAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };
   saveDb(db);
@@ -406,11 +415,9 @@ async function handleProfile(req, res) {
   sendJson(res, 200, { user: publicUser(user) });
 }
 
-async function handleQueue(req, res) {
-  cleanupRealtimeState();
-  const body = await readJson(req);
+function makeParticipant(req, body) {
   const user = getUser(req);
-  const participant = {
+  return {
     id: makeId("p_"),
     userId: user?.id || null,
     name: user?.name || String(body.name || "Guest").slice(0, 20),
@@ -419,6 +426,12 @@ async function handleQueue(req, res) {
     ranked: Boolean(user),
     joinedAt: Date.now()
   };
+}
+
+async function handleQueue(req, res) {
+  cleanupRealtimeState();
+  const body = await readJson(req);
+  const participant = makeParticipant(req, body);
 
   const opponentIndex = waiting.findIndex((candidate) => candidate.id !== participant.id);
   if (opponentIndex >= 0) {
@@ -431,6 +444,82 @@ async function handleQueue(req, res) {
 
   waiting.push(participant);
   sendJson(res, 200, { participantId: participant.id, waiting: true });
+}
+
+function makeRoomCode() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let index = 0; index < 5; index += 1) {
+    code += alphabet[crypto.randomInt(alphabet.length)];
+  }
+  return code;
+}
+
+function normalizeRoomCode(value) {
+  return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+}
+
+async function handleCustomCreate(req, res) {
+  cleanupRealtimeState();
+  const body = await readJson(req);
+  const host = makeParticipant(req, body);
+  let code = makeRoomCode();
+  while (customRooms.has(code)) code = makeRoomCode();
+  customRooms.set(code, {
+    code,
+    host,
+    guest: null,
+    matchId: null,
+    createdAt: Date.now(),
+    updatedAt: Date.now()
+  });
+  sendJson(res, 200, { roomCode: code, participantId: host.id, waiting: true });
+}
+
+async function handleCustomJoin(req, res, code) {
+  cleanupRealtimeState();
+  const roomCode = normalizeRoomCode(code);
+  const room = customRooms.get(roomCode);
+  if (!room) {
+    sendJson(res, 404, { error: "Custom room not found." });
+    return;
+  }
+  if (room.matchId) {
+    sendJson(res, 409, { error: "That custom room already started." });
+    return;
+  }
+
+  const body = await readJson(req);
+  const guest = makeParticipant(req, body);
+  if (guest.id === room.host.id) {
+    sendJson(res, 400, { error: "Open this code in another tab or send it to a friend." });
+    return;
+  }
+
+  const match = createMatch(room.host, guest, { ranked: false });
+  room.guest = guest;
+  room.matchId = match.id;
+  room.updatedAt = Date.now();
+  queueResults.set(room.host.id, makeMatchPayload(match, room.host.id));
+  sendJson(res, 200, { participantId: guest.id, roomCode, match: makeMatchPayload(match, guest.id) });
+}
+
+function handleCustomPoll(res, url, code) {
+  cleanupRealtimeState();
+  const roomCode = normalizeRoomCode(code);
+  const participantId = url.searchParams.get("participantId");
+  const payload = queueResults.get(participantId);
+  if (payload) {
+    queueResults.delete(participantId);
+    sendJson(res, 200, { roomCode, match: payload });
+    return;
+  }
+  const room = customRooms.get(roomCode);
+  if (!room) {
+    sendJson(res, 404, { error: "Custom room expired." });
+    return;
+  }
+  sendJson(res, 200, { roomCode, waiting: !room.matchId });
 }
 
 function handleQueuePoll(req, res, id) {
@@ -446,7 +535,7 @@ function handleQueuePoll(req, res, id) {
   sendJson(res, 200, { waiting: stillWaiting });
 }
 
-function createMatch(a, b) {
+function createMatch(a, b, options = {}) {
   const match = {
     id: makeId("m_"),
     participants: { [a.id]: a, [b.id]: b },
@@ -454,6 +543,7 @@ function createMatch(a, b) {
     signals: { [a.id]: [], [b.id]: [] },
     scores: {},
     result: null,
+    ranked: options.ranked !== false,
     createdAt: Date.now()
   };
   matches.set(match.id, match);
@@ -468,6 +558,7 @@ function makeMatchPayload(match, participantId) {
     participantId,
     peerId,
     initiator: participantId === match.order[0],
+    ranked: match.ranked,
     peer: {
       name: peer.name,
       region: peer.region,
@@ -542,8 +633,8 @@ function finalizeMatch(match) {
   const k = 48;
   const expectedA = 1 / (1 + Math.pow(10, (b.elo - a.elo) / 400));
   const expectedB = 1 - expectedA;
-  const aDelta = Math.round(k * (aResult - expectedA));
-  const bDelta = Math.round(k * (bResult - expectedB));
+  const aDelta = match.ranked ? Math.round(k * (aResult - expectedA)) : 0;
+  const bDelta = match.ranked ? Math.round(k * (bResult - expectedB)) : 0;
 
   match.result = {
     scores: { [aId]: aScore, [bId]: bScore },
@@ -556,8 +647,10 @@ function finalizeMatch(match) {
   };
 
   const db = loadDb();
-  updateAccountForMatch(db, a, aDelta, match.result.outcomes[aId], aScore);
-  updateAccountForMatch(db, b, bDelta, match.result.outcomes[bId], bScore);
+  if (match.ranked) {
+    updateAccountForMatch(db, a, aDelta, match.result.outcomes[aId], aScore);
+    updateAccountForMatch(db, b, bDelta, match.result.outcomes[bId], bScore);
+  }
   db.matchHistory.push({
     id: match.id,
     createdAt: new Date(match.createdAt).toISOString(),
@@ -653,6 +746,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/profile") return handleProfile(req, res);
     if (req.method === "POST" && url.pathname === "/api/queue") return handleQueue(req, res);
     if (req.method === "GET" && url.pathname.startsWith("/api/queue/")) return handleQueuePoll(req, res, url.pathname.split("/").pop());
+    if (req.method === "POST" && url.pathname === "/api/customs") return handleCustomCreate(req, res);
+    if (req.method === "GET" && /^\/api\/customs\/[^/]+$/.test(url.pathname)) return handleCustomPoll(res, url, url.pathname.split("/")[3]);
+    if (req.method === "POST" && /^\/api\/customs\/[^/]+\/join$/.test(url.pathname)) return handleCustomJoin(req, res, url.pathname.split("/")[3]);
     if (req.method === "POST" && url.pathname === "/api/signal") return handleSignalPost(req, res);
     if (req.method === "GET" && url.pathname === "/api/signal") return handleSignalPoll(res, url);
     if (req.method === "POST" && /^\/api\/matches\/[^/]+\/score$/.test(url.pathname)) return handleScore(req, res, url.pathname.split("/")[3]);

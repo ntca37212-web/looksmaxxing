@@ -506,6 +506,8 @@ h1 {
 
 .camera-check,
 .queue-view,
+.custom-view,
+.lab-view,
 .arena-view,
 .leaderboard-view {
   align-items: center;
@@ -514,6 +516,7 @@ h1 {
 
 .check-shell,
 .queue-panel,
+.lab-shell,
 .leaderboard-shell {
   width: min(100%, 760px);
 }
@@ -558,6 +561,7 @@ h1 {
 
 .check-card,
 .queue-panel,
+.lab-shell,
 .season-card,
 .dialog-panel {
   border: 1px solid rgba(145, 69, 230, 0.5);
@@ -612,6 +616,8 @@ h1 {
   inset: 0;
   z-index: 2;
   opacity: 0;
+  background: #05070a;
+  transform: none;
   transition: opacity 200ms ease;
 }
 
@@ -836,6 +842,106 @@ h1 {
   background: rgba(0, 0, 0, 0.2);
 }
 
+.custom-actions {
+  margin: 1.5rem auto 0;
+  max-width: 560px;
+  display: grid;
+  grid-template-columns: 1fr minmax(150px, 0.8fr) 1fr;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.custom-code-field {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 950;
+  letter-spacing: 0.12em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.custom-code-field input {
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.custom-room {
+  margin: 1.1rem auto 0;
+  max-width: 420px;
+  padding: 0.8rem;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.75rem;
+  align-items: center;
+  border: 1px solid rgba(33, 230, 160, 0.26);
+  border-radius: 14px;
+  background: rgba(33, 230, 160, 0.08);
+}
+
+.custom-room[hidden] {
+  display: none;
+}
+
+.custom-room span {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 950;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.custom-room strong {
+  color: white;
+  font-size: 1.4rem;
+  letter-spacing: 0.18em;
+}
+
+.lab-shell {
+  width: min(100%, 1180px);
+  padding: 1.2rem;
+}
+
+.lab-grid {
+  margin-top: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(280px, 0.75fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.lab-camera-card .fighter-media {
+  min-height: 420px;
+}
+
+.lab-copy {
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.lab-copy h2 {
+  margin: 0.35rem 0;
+  font-family: var(--title-font);
+  font-size: clamp(3rem, 8vw, 5.3rem);
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
+.lab-copy p:not(.kicker) {
+  color: var(--muted);
+  font-weight: 850;
+  line-height: 1.5;
+}
+
+.lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+}
+
 dt {
   color: var(--faint);
   font-size: 0.72rem;
@@ -1023,6 +1129,74 @@ dd {
 .chat-panel {
   width: 100%;
   padding: 0.8rem;
+}
+
+.result-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(33, 230, 160, 0.5);
+  backdrop-filter: blur(8px);
+}
+
+.result-overlay[hidden] {
+  display: none;
+}
+
+.result-overlay.is-loss {
+  background: rgba(255, 42, 72, 0.5);
+}
+
+.result-overlay.is-draw {
+  background: rgba(255, 198, 74, 0.42);
+}
+
+.result-card {
+  width: min(92vw, 520px);
+  padding: 1.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 18px;
+  background: rgba(6, 7, 10, 0.78);
+  box-shadow: 0 26px 90px rgba(0, 0, 0, 0.42);
+  text-align: center;
+}
+
+.result-card p {
+  margin: 0.3rem 0;
+  color: rgba(255, 255, 255, 0.78);
+  font-weight: 850;
+}
+
+.result-card h2 {
+  margin: 0.2rem 0 0.8rem;
+  font-family: var(--title-font);
+  font-size: clamp(2.6rem, 9vw, 5rem);
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
+.result-scores {
+  margin: 1rem 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+}
+
+.result-scores span {
+  padding: 0.85rem;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.24);
+  color: rgba(255, 255, 255, 0.76);
+  font-weight: 900;
+}
+
+.result-scores b {
+  display: block;
+  color: white;
+  font-size: 1.7rem;
 }
 
 #chat-log {
@@ -1506,6 +1680,13 @@ textarea {
   .rank-score {
     grid-column: 2;
   }
+
+  .custom-actions,
+  .custom-room,
+  .lab-grid,
+  .result-scores {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Maxx Me command deck and scan battle surface */
@@ -1891,6 +2072,28 @@ textarea {
   height: 100%;
   min-height: min(68vh, 650px);
   aspect-ratio: auto;
+}
+
+.fighter-media > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+#arena-video,
+#lab-video {
+  transform: scaleX(-1);
+}
+
+#remote-video {
+  transform: none;
+}
+
+.simulated-feed.has-video {
+  background: #05070a;
 }
 
 .fighter-media::before,

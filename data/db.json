@@ -43,6 +43,27 @@
           "outcome": "loss"
         }
       ]
+    },
+    {
+      "id": "m_b93823b7462aab881291c4442da77fc2",
+      "createdAt": "2026-05-20T22:14:35.951Z",
+      "finishedAt": "2026-05-20T22:14:35.993Z",
+      "players": [
+        {
+          "name": "Alpha",
+          "userId": null,
+          "score": 8.1,
+          "eloDelta": 0,
+          "outcome": "win"
+        },
+        {
+          "name": "Beta",
+          "userId": null,
+          "score": 6.4,
+          "eloDelta": 0,
+          "outcome": "loss"
+        }
+      ]
     }
   ]
 }

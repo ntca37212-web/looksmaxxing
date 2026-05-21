@@ -52,24 +52,24 @@
             <dl class="player-card">
               <div class="player-tag">
                 <dt id="menu-player-name">Guest</dt>
-                <dd><span id="menu-rank">Sub-5</span> | <span id="menu-elo">1200</span> ELO</dd>
+                <dd><span id="menu-rank">🔰 Sub-5</span> | <span id="menu-elo">1200</span> ELO</dd>
               </div>
               <div><dt>Season Record</dt><dd id="menu-record">0W - 0L</dd></div>
               <div><dt>World Standing</dt><dd id="menu-standing">Unranked</dd></div>
               <div><dt>Peak</dt><dd id="menu-peak">1200 ELO</dd></div>
-              <div><dt>Next Rank</dt><dd id="menu-next-rank">Normie</dd></div>
+              <div><dt>Next Rank</dt><dd id="menu-next-rank">🙂 Normie</dd></div>
               <span class="rank-progress"><span id="menu-rank-progress"></span></span>
             </dl>
           </button>
 
-          <button class="mode-card customs-mode" type="button">
+          <button class="mode-card customs-mode" id="customs-button" type="button">
             <span class="new-pill">New</span>
             <span class="mode-icon controller" aria-hidden="true"></span>
             <strong>Customs</strong>
             <small>Host tournaments or 1v1s</small>
           </button>
 
-          <button class="mode-card lab-mode" type="button">
+          <button class="mode-card lab-mode" id="lab-button" type="button">
             <span class="mode-icon lab-icon" aria-hidden="true"></span>
             <strong>The Lab</strong>
             <small>Solo calibration</small>
@@ -176,6 +176,62 @@
       </div>
     </section>
 
+    <section class="view custom-view" id="custom-view" aria-labelledby="custom-title">
+      <div class="queue-panel custom-panel">
+        <button class="back-button" data-view="home" type="button">&larr; Back To Lobby</button>
+        <p class="kicker">Private 1v1</p>
+        <h2 id="custom-title">Customs</h2>
+        <p id="custom-status">Host a room code or join a friend. Custom matches do not change ELO.</p>
+        <div class="custom-actions">
+          <button class="primary-button" id="custom-host" type="button">Host Room</button>
+          <label class="custom-code-field">
+            <span>Room Code</span>
+            <input id="custom-code-input" type="text" maxlength="8" autocomplete="off" placeholder="ABCDE" />
+          </label>
+          <button class="secondary-button" id="custom-join" type="button">Join Room</button>
+        </div>
+        <div class="custom-room" id="custom-room" hidden>
+          <span>Share Code</span>
+          <strong id="custom-room-code">-----</strong>
+          <button class="secondary-button" id="custom-copy-code" type="button">Copy</button>
+        </div>
+        <div class="queue-progress" aria-hidden="true"><span id="custom-fill"></span></div>
+      </div>
+    </section>
+
+    <section class="view lab-view" id="lab-view" aria-labelledby="lab-title">
+      <div class="lab-shell">
+        <button class="back-button" data-view="home" type="button">&larr; Back To Lobby</button>
+        <div class="lab-grid">
+          <div class="fighter-card lab-camera-card">
+            <div class="scan-panel local-score-panel">
+              <span>Lab Score</span>
+              <strong id="lab-score">--</strong>
+              <small>Best <b id="lab-best">--</b></small>
+              <small>Read <b id="lab-dom">--</b></small>
+            </div>
+            <div class="fighter-media">
+              <video id="lab-video" autoplay playsinline muted></video>
+              <canvas id="lab-overlay" class="face-overlay" aria-hidden="true"></canvas>
+              <div class="camera-placeholder compact" id="lab-placeholder">
+                <span aria-hidden="true"></span>
+                <p>Lab cam</p>
+              </div>
+            </div>
+          </div>
+          <div class="lab-copy">
+            <p class="kicker">Solo Calibration</p>
+            <h2 id="lab-title">The Lab</h2>
+            <p id="lab-status">Run a private face scan, test lighting, and practice your angle without changing ELO.</p>
+            <div class="lab-actions">
+              <button class="primary-button" id="lab-start" type="button">Start Scan</button>
+              <button class="secondary-button" id="lab-reset" type="button">Refresh Rating</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="view arena-view" id="arena-view" aria-labelledby="match-title">
       <div class="arena-topline">
         <button class="back-button" data-view="home" type="button">&larr; Lobby</button>
@@ -221,7 +277,7 @@
             <small><span id="opponent-elo">1200</span> ELO</small>
           </div>
           <div class="fighter-media simulated-feed" id="opponent-avatar">
-            <video id="remote-video" autoplay playsinline></video>
+            <video id="remote-video" autoplay playsinline muted></video>
             <span class="avatar-head"></span>
             <span class="scan-line"></span>
           </div>
@@ -250,6 +306,19 @@
           <button type="submit">Send</button>
         </form>
       </aside>
+
+      <div class="result-overlay" id="result-overlay" hidden>
+        <div class="result-card">
+          <p id="result-kicker">Result</p>
+          <h2 id="result-title">Round Complete</h2>
+          <p id="result-summary">Waiting for result.</p>
+          <div class="result-scores">
+            <span><b id="result-local-score">--</b> You</span>
+            <span><b id="result-peer-score">--</b> Opponent</span>
+          </div>
+          <button class="primary-button" id="result-next" type="button">Find New Match</button>
+        </div>
+      </div>
     </section>
 
     <section class="view leaderboard-view" id="leaderboard-view" aria-labelledby="leaderboard-title">
@@ -279,16 +348,16 @@
 
         <div class="rank-tabs" role="tablist" aria-label="Rank class">
           <button class="is-active" data-rank="all" type="button">All</button>
-          <button data-rank="sub-3" type="button">Sub-3</button>
-          <button data-rank="sub-4" type="button">Sub-4</button>
-          <button data-rank="sub-5" type="button">Sub-5</button>
-          <button data-rank="normie" type="button">Normie</button>
-          <button data-rank="prettyboy" type="button">Prettyboy</button>
-          <button data-rank="chadlite" type="button">Chadlite</button>
-          <button data-rank="chad" type="button">Chad</button>
-          <button data-rank="mogger" type="button">Mogger</button>
-          <button data-rank="elite-mogger" type="button">Elite Mogger</button>
-          <button data-rank="silent-mogger" type="button">Silent Mogger</button>
+          <button data-rank="sub-3" type="button">🪨 Sub-3</button>
+          <button data-rank="sub-4" type="button">🌱 Sub-4</button>
+          <button data-rank="sub-5" type="button">🔰 Sub-5</button>
+          <button data-rank="normie" type="button">🙂 Normie</button>
+          <button data-rank="prettyboy" type="button">✨ Prettyboy</button>
+          <button data-rank="chadlite" type="button">⚔️ Chadlite</button>
+          <button data-rank="chad" type="button">🗿 Chad</button>
+          <button data-rank="mogger" type="button">💎 Mogger</button>
+          <button data-rank="elite-mogger" type="button">👑 Elite Mogger</button>
+          <button data-rank="silent-mogger" type="button">🥷 Silent Mogger</button>
         </div>
 
         <div class="podium" id="podium"></div>
@@ -355,6 +424,6 @@
     </form>
   </dialog>
 
-  <script src="script.js?v=15"></script>
+  <script src="script.js?v=17"></script>
 </body>
 </html>

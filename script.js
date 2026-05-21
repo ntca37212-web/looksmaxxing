@@ -30,16 +30,16 @@ const mediaPipeSources = [
   }
 ];
 const rankLadder = [
-  { key: "sub-3", name: "Sub-3", minElo: 0 },
-  { key: "sub-4", name: "Sub-4", minElo: 900 },
-  { key: "sub-5", name: "Sub-5", minElo: 1100 },
-  { key: "normie", name: "Normie", minElo: 1300 },
-  { key: "prettyboy", name: "Prettyboy", minElo: 1500 },
-  { key: "chadlite", name: "Chadlite", minElo: 1800 },
-  { key: "chad", name: "Chad", minElo: 2100 },
-  { key: "mogger", name: "Mogger", minElo: 2500 },
-  { key: "elite-mogger", name: "Elite Mogger", minElo: 3000 },
-  { key: "silent-mogger", name: "Silent Mogger", minElo: 3600 }
+  { key: "sub-3", name: "Sub-3", icon: "🪨", minElo: 0 },
+  { key: "sub-4", name: "Sub-4", icon: "🌱", minElo: 900 },
+  { key: "sub-5", name: "Sub-5", icon: "🔰", minElo: 1100 },
+  { key: "normie", name: "Normie", icon: "🙂", minElo: 1300 },
+  { key: "prettyboy", name: "Prettyboy", icon: "✨", minElo: 1500 },
+  { key: "chadlite", name: "Chadlite", icon: "⚔️", minElo: 1800 },
+  { key: "chad", name: "Chad", icon: "🗿", minElo: 2100 },
+  { key: "mogger", name: "Mogger", icon: "💎", minElo: 2500 },
+  { key: "elite-mogger", name: "Elite Mogger", icon: "👑", minElo: 3000 },
+  { key: "silent-mogger", name: "Silent Mogger", icon: "🥷", minElo: 3600 }
 ];
 
 const state = {
@@ -63,6 +63,12 @@ const state = {
   queueTimer: null,
   queueProgress: 0,
   queueParticipantId: null,
+  customTimer: null,
+  customRoomCode: null,
+  customParticipantId: null,
+  labRaf: null,
+  labSamples: [],
+  labBest: 0,
   match: null,
   peer: null,
   dataChannel: null,
@@ -81,6 +87,7 @@ const state = {
   lastLandmarks: null,
   coverFrames: 0,
   lastRatingRefreshAt: 0,
+  scanLive: false,
   scoreSubmitted: false,
   regionFilter: "global",
   rankFilter: "all"
@@ -99,6 +106,8 @@ const els = {
   googleSignin: byId("google-signin"),
   googleLogout: byId("google-logout"),
   enterArena: byId("enter-arena"),
+  customsButton: byId("customs-button"),
+  labButton: byId("lab-button"),
   leaderboardButton: byId("leaderboard-button"),
   cameraPreview: byId("camera-preview"),
   cameraPlaceholder: byId("camera-placeholder"),
@@ -122,6 +131,23 @@ const els = {
   queueGoogle: byId("queue-google"),
   queueElo: byId("queue-elo"),
   queueRegion: byId("queue-region"),
+  customStatus: byId("custom-status"),
+  customHost: byId("custom-host"),
+  customJoin: byId("custom-join"),
+  customCodeInput: byId("custom-code-input"),
+  customRoom: byId("custom-room"),
+  customRoomCode: byId("custom-room-code"),
+  customCopyCode: byId("custom-copy-code"),
+  customFill: byId("custom-fill"),
+  labVideo: byId("lab-video"),
+  labOverlay: byId("lab-overlay"),
+  labPlaceholder: byId("lab-placeholder"),
+  labScore: byId("lab-score"),
+  labBest: byId("lab-best"),
+  labDom: byId("lab-dom"),
+  labStatus: byId("lab-status"),
+  labStart: byId("lab-start"),
+  labReset: byId("lab-reset"),
   arenaVideo: byId("arena-video"),
   arenaPlaceholder: byId("arena-placeholder"),
   localOverlay: byId("local-overlay"),
@@ -140,6 +166,13 @@ const els = {
   submitScore: byId("submit-score"),
   forfeitRound: byId("forfeit-round"),
   nextRound: byId("next-round"),
+  resultOverlay: byId("result-overlay"),
+  resultKicker: byId("result-kicker"),
+  resultTitle: byId("result-title"),
+  resultSummary: byId("result-summary"),
+  resultLocalScore: byId("result-local-score"),
+  resultPeerScore: byId("result-peer-score"),
+  resultNext: byId("result-next"),
   reportButton: byId("report-button"),
   chatLog: byId("chat-log"),
   chatForm: byId("chat-form"),
@@ -261,7 +294,9 @@ function showView(view) {
 
   if (view !== "arena") cleanupPeer();
   if (view !== "queue") stopQueue();
-  if (!["camera", "arena", "queue", "home"].includes(view)) stopCamera();
+  if (view !== "custom") stopCustomRoom();
+  if (view !== "lab") stopLabScan();
+  if (!["camera", "arena", "queue", "custom", "lab", "home"].includes(view)) stopCamera();
   updatePresence();
 }
 
@@ -287,12 +322,12 @@ function updateProfileUi() {
   els.queueElo.textContent = state.profile.elo;
   els.queueRegion.textContent = state.profile.region;
   els.menuPlayerName.textContent = state.profile.name;
-  els.menuRank.textContent = rank.name;
+  els.menuRank.textContent = formatRank(rank);
   els.menuElo.textContent = state.profile.elo;
   els.menuRecord.textContent = `${state.profile.wins}W - ${state.profile.losses}L`;
   els.menuStanding.textContent = state.session.authenticated ? "Ranked" : "Unranked";
   els.menuPeak.textContent = `${Math.max(state.profile.elo, 1200)} ELO`;
-  els.menuNextRank.textContent = rank.next?.name || "Maxed";
+  els.menuNextRank.textContent = rank.next ? formatRank(rank.next) : "👑 Maxed";
   els.menuRankProgress.style.width = `${rank.progress}%`;
   els.displayNameInput.value = state.profile.name === "Guest" ? "" : state.profile.name;
   els.regionInput.value = state.profile.region;
@@ -381,7 +416,9 @@ function stopCamera() {
   state.localStream = null;
   els.cameraPreview.srcObject = null;
   els.arenaVideo.srcObject = null;
+  els.labVideo.srcObject = null;
   els.arenaPlaceholder.hidden = false;
+  els.labPlaceholder.hidden = false;
 }
 
 function stopCameraChallenge() {
@@ -544,15 +581,20 @@ function startAutoCameraChallenge() {
   state.challengeRaf = requestAnimationFrame(scan);
 }
 
-async function startQueue() {
+async function ensureMatchCamera() {
   if (!state.cameraVerified) {
     startCameraCheck();
-    return;
+    return false;
   }
   if (!state.localStream) {
     await startCameraCheck({ requireVerification: false });
-    if (!state.localStream) return;
+    if (!state.localStream) return false;
   }
+  return true;
+}
+
+async function startQueue() {
+  if (!(await ensureMatchCamera())) return;
   showView("queue");
   cleanupPeer();
   stopQueue();
@@ -616,6 +658,172 @@ function stopQueue() {
   state.queueTimer = null;
 }
 
+function openCustoms() {
+  showView("custom");
+  els.customStatus.textContent = "Host a room code or join a friend. Custom matches do not change ELO.";
+  els.customRoom.hidden = true;
+  els.customFill.style.width = "0%";
+}
+
+async function hostCustomRoom() {
+  if (!(await ensureMatchCamera())) return;
+  showView("custom");
+  stopCustomRoom();
+  els.customStatus.textContent = "Creating private room...";
+  els.customFill.style.width = "12%";
+  try {
+    const result = await api("/api/customs", {
+      method: "POST",
+      body: {
+        name: state.profile.name,
+        region: state.profile.region,
+        elo: state.profile.elo
+      }
+    });
+    state.customRoomCode = result.roomCode;
+    state.customParticipantId = result.participantId;
+    els.customRoom.hidden = false;
+    els.customRoomCode.textContent = result.roomCode;
+    els.customStatus.textContent = "Room is live. Share this code and keep the tab open.";
+    pollCustomRoom();
+  } catch (error) {
+    els.customStatus.textContent = error.message;
+  }
+}
+
+async function joinCustomRoom() {
+  if (!(await ensureMatchCamera())) return;
+  const code = els.customCodeInput.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!code) {
+    els.customStatus.textContent = "Enter a room code first.";
+    return;
+  }
+  stopCustomRoom();
+  els.customStatus.textContent = `Joining room ${code}...`;
+  els.customFill.style.width = "40%";
+  try {
+    const result = await api(`/api/customs/${encodeURIComponent(code)}/join`, {
+      method: "POST",
+      body: {
+        name: state.profile.name,
+        region: state.profile.region,
+        elo: state.profile.elo
+      }
+    });
+    state.customRoomCode = code;
+    state.customParticipantId = result.participantId;
+    els.customFill.style.width = "100%";
+    if (result.match) startMatch(result.match);
+  } catch (error) {
+    els.customStatus.textContent = error.message;
+  }
+}
+
+function pollCustomRoom() {
+  stopCustomRoom();
+  let progress = 18;
+  state.customTimer = setInterval(async () => {
+    progress = Math.min(94, progress + 5);
+    els.customFill.style.width = `${progress}%`;
+    try {
+      const result = await api(`/api/customs/${encodeURIComponent(state.customRoomCode)}?participantId=${encodeURIComponent(state.customParticipantId)}`);
+      if (result.match) {
+        stopCustomRoom();
+        els.customFill.style.width = "100%";
+        startMatch(result.match);
+      }
+    } catch (error) {
+      stopCustomRoom();
+      els.customStatus.textContent = error.message;
+    }
+  }, 1000);
+}
+
+function stopCustomRoom() {
+  if (state.customTimer) clearInterval(state.customTimer);
+  state.customTimer = null;
+}
+
+async function openLab() {
+  showView("lab");
+  if (!(await ensureMatchCamera())) return;
+  els.labVideo.srcObject = state.localStream;
+  els.labPlaceholder.hidden = true;
+  els.labStatus.textContent = "Lab camera ready. Start a scan when you are centered.";
+}
+
+function startLabScan() {
+  if (!state.localStream) {
+    openLab();
+    return;
+  }
+  stopLabScan();
+  state.labSamples = [];
+  state.labBest = 0;
+  els.labScore.textContent = "...";
+  els.labBest.textContent = "--";
+  els.labDom.textContent = "🎥 Loading";
+  els.labStatus.textContent = "Solo scan running. Hold still, adjust lighting, or refresh rating.";
+
+  const scan = async () => {
+    if (state.view !== "lab") return;
+    const sample = await getLabFaceScore();
+    if (sample?.score) {
+      state.labSamples.push(sample.score);
+      const average = averageScore(state.labSamples);
+      state.labBest = Math.max(state.labBest, average);
+      els.labScore.textContent = formatRating(average);
+      els.labBest.textContent = formatRating(state.labBest);
+    } else if (!state.labSamples.length) {
+      els.labScore.textContent = "...";
+    }
+    state.labRaf = requestAnimationFrame(scan);
+  };
+  state.labRaf = requestAnimationFrame(scan);
+}
+
+async function getLabFaceScore() {
+  const video = els.labVideo;
+  if (!video.videoWidth || !video.videoHeight) return null;
+  const quality = getFrameQuality(video);
+  const ai = await initFaceAi();
+  if (!ai) {
+    els.labDom.textContent = "❌ Model";
+    els.labStatus.textContent = "AI model is not ready. Make sure the vendor folder deployed, then refresh.";
+    return null;
+  }
+  try {
+    const result = ai.detectForVideo(video, performance.now());
+    const landmarks = result.faceLandmarks?.[0] || null;
+    drawFaceOverlay(landmarks, els.labOverlay, video);
+    if (!landmarks) {
+      els.labDom.textContent = quality.lowDetail ? "🖐️ Covered" : "📍 No Face";
+      return null;
+    }
+    return estimateFaceScore(landmarks, quality, { dom: els.labDom, flaw: null });
+  } catch {
+    els.labDom.textContent = "⚠️ Retry";
+    return null;
+  }
+}
+
+function resetLabRating() {
+  state.labSamples = [];
+  state.labBest = 0;
+  els.labScore.textContent = "...";
+  els.labBest.textContent = "--";
+  els.labStatus.textContent = "Rating refreshed. Hold your best angle.";
+}
+
+function stopLabScan() {
+  if (state.labRaf) cancelAnimationFrame(state.labRaf);
+  state.labRaf = null;
+  if (els.labOverlay) {
+    const ctx = els.labOverlay.getContext("2d");
+    ctx?.clearRect(0, 0, els.labOverlay.width, els.labOverlay.height);
+  }
+}
+
 async function startMatch(match) {
   showView("arena");
   state.match = match;
@@ -625,6 +833,7 @@ async function startMatch(match) {
   state.coverFrames = 0;
   state.lastRatingRefreshAt = 0;
   state.scoreSubmitted = false;
+  state.scanLive = false;
   els.localScore.textContent = "--";
   els.remoteScore.textContent = "--";
   els.localDom.textContent = "--";
@@ -634,6 +843,8 @@ async function startMatch(match) {
   els.nextRound.hidden = false;
   els.nextRound.disabled = true;
   els.nextRound.textContent = "Scanning";
+  els.resultOverlay.hidden = true;
+  els.resultOverlay.classList.remove("is-win", "is-loss", "is-draw");
 
   els.arenaPlayerName.textContent = state.profile.name;
   els.arenaPlayerElo.textContent = state.profile.elo;
@@ -644,13 +855,15 @@ async function startMatch(match) {
 
   if (state.localStream) {
     els.arenaVideo.srcObject = state.localStream;
+    els.arenaVideo.muted = true;
+    els.arenaVideo.playsInline = true;
+    els.arenaVideo.play().catch(() => {});
     els.arenaPlaceholder.hidden = true;
   } else {
     els.arenaPlaceholder.hidden = false;
   }
 
   await setupPeerConnection(match);
-  startMatchTimer();
   startScoringLoop();
 }
 
@@ -664,6 +877,8 @@ async function setupPeerConnection(match) {
 
   state.remoteStream = new MediaStream();
   els.remoteVideo.srcObject = state.remoteStream;
+  els.remoteVideo.muted = true;
+  els.remoteVideo.playsInline = true;
   els.remoteVideo.classList.remove("is-live");
   els.opponentAvatar.classList.remove("has-video");
 
@@ -671,11 +886,31 @@ async function setupPeerConnection(match) {
     state.localStream.getTracks().forEach((track) => peer.addTrack(track, state.localStream));
   }
 
-  peer.ontrack = (event) => {
-    event.streams[0].getTracks().forEach((track) => state.remoteStream.addTrack(track));
+  const markRemoteLive = () => {
     els.remoteVideo.classList.add("is-live");
     els.opponentAvatar.classList.add("has-video");
-    els.matchStatus.textContent = "Live cameras connected. AI scoring is sampling your face locally.";
+    els.remoteVideo.play().catch(() => {});
+    if (!state.scanLive && !state.scoreSubmitted) {
+      els.matchStatus.textContent = "Opponent camera connected. Waiting for AI to catch your face.";
+    }
+  };
+
+  els.remoteVideo.onloadedmetadata = markRemoteLive;
+  els.remoteVideo.onplaying = markRemoteLive;
+
+  peer.ontrack = (event) => {
+    const incoming = event.streams?.[0];
+    if (incoming?.getTracks?.().length) {
+      incoming.getTracks().forEach((track) => {
+        if (!state.remoteStream.getTracks().some((existing) => existing.id === track.id)) {
+          state.remoteStream.addTrack(track);
+        }
+      });
+    } else if (event.track && !state.remoteStream.getTracks().some((existing) => existing.id === event.track.id)) {
+      state.remoteStream.addTrack(event.track);
+    }
+    els.remoteVideo.srcObject = state.remoteStream;
+    markRemoteLive();
   };
 
   peer.onicecandidate = (event) => {
@@ -683,6 +918,12 @@ async function setupPeerConnection(match) {
   };
 
   peer.onconnectionstatechange = () => {
+    if (peer.connectionState === "connected") {
+      els.remoteVideo.play().catch(() => {});
+      if (!state.remoteStream?.getVideoTracks().length && !state.scoreSubmitted) {
+        els.matchStatus.textContent = "Peer connected. Waiting for their camera track.";
+      }
+    }
     if (["failed", "disconnected"].includes(peer.connectionState)) {
       els.matchStatus.textContent = "Connection dropped. Try the next match.";
     }
@@ -764,6 +1005,8 @@ function cleanupPeer(stopLocalCamera = false) {
   state.peer = null;
   state.remoteStream = null;
   els.remoteVideo.srcObject = null;
+  els.remoteVideo.onloadedmetadata = null;
+  els.remoteVideo.onplaying = null;
   els.remoteVideo.classList.remove("is-live");
   els.opponentAvatar.classList.remove("has-video");
   stopMatchTimer();
@@ -805,33 +1048,39 @@ async function initFaceAi() {
 }
 
 function startScoringLoop() {
-  const startedAt = performance.now();
   state.scoreSamples = [];
   state.coverFrames = 0;
   state.lastRatingRefreshAt = 0;
+  state.scanLive = false;
+  stopMatchTimer();
+  state.matchSeconds = matchScanSeconds;
+  updateClock();
   els.localScore.textContent = "...";
   els.localDom.textContent = "MediaPipe";
-  els.localFlaw.textContent = "Loading";
-  els.matchStatus.textContent = `MediaPipe face rating is sampling for ${matchScanSeconds} seconds. Cover the camera briefly to refresh your rating.`;
+  els.localFlaw.textContent = "Warming";
+  els.matchStatus.textContent = "Waiting for AI to catch your face. The timer starts after the first valid scan.";
 
   const sample = async () => {
     if (state.view !== "arena" || state.scoreSubmitted) return;
-    const elapsed = performance.now() - startedAt;
     const sampleScore = await getCurrentFaceScore();
     if (sampleScore?.refreshed) {
       els.localScore.textContent = "...";
     } else if (sampleScore?.score) {
+      if (!state.scanLive) {
+        state.scanLive = true;
+        startMatchTimer();
+        els.matchStatus.textContent = `Scan live for ${matchScanSeconds} seconds. Cover the camera briefly to refresh your rating.`;
+      }
       state.scoreSamples.push(sampleScore.score);
       const average = averageScore(state.scoreSamples);
-      els.localScore.textContent = average.toFixed(1);
+      els.localScore.textContent = formatRating(average);
     } else if (!state.scoreSamples.length) {
       els.localScore.textContent = "...";
+      if (!state.scanLive && state.ai) {
+        els.matchStatus.textContent = "Center your face in the frame. The match timer starts when MediaPipe sees you.";
+      }
     }
-    if (elapsed < matchScanSeconds * 1000) {
-      requestAnimationFrame(sample);
-    } else {
-      submitAiScore();
-    }
+    requestAnimationFrame(sample);
   };
   requestAnimationFrame(sample);
 }
@@ -842,8 +1091,8 @@ async function getCurrentFaceScore() {
   const frameQuality = getFrameQuality(video);
   const ai = await initFaceAi();
   if (!ai) {
-    els.localDom.textContent = "AI Offline";
-    els.localFlaw.textContent = "Model";
+    els.localDom.textContent = "❌ AI Offline";
+    els.localFlaw.textContent = "🧠 Model";
     els.matchStatus.textContent = "AI model is not ready. Make sure the vendor folder deployed, then refresh.";
     return null;
   }
@@ -857,14 +1106,14 @@ async function getCurrentFaceScore() {
       return { refreshed: true };
     }
     if (!landmarks) {
-      els.localDom.textContent = "No Face";
-      els.localFlaw.textContent = frameQuality.lowDetail ? "Covered" : "Re-center";
+      els.localDom.textContent = "📍 No Face";
+      els.localFlaw.textContent = frameQuality.lowDetail ? "🖐️ Covered" : "📍 Re-center";
       return null;
     }
     return estimateFaceScore(landmarks, frameQuality);
   } catch {
-    els.localDom.textContent = "AI Error";
-    els.localFlaw.textContent = "Retry";
+    els.localDom.textContent = "⚠️ AI Error";
+    els.localFlaw.textContent = "🔁 Retry";
     return null;
   }
 }
@@ -921,15 +1170,15 @@ function handleRatingRefreshGesture(points, quality) {
     state.localScore = null;
     state.lastRatingRefreshAt = performance.now();
     state.coverFrames = 0;
-    els.localDom.textContent = "Refresh";
-    els.localFlaw.textContent = "Uncover";
+    els.localDom.textContent = "🔁 Refresh";
+    els.localFlaw.textContent = "🖐️ Uncover";
     els.matchStatus.textContent = "Rating refreshed. Uncover the camera and hold your face still.";
     return true;
   }
   return false;
 }
 
-function estimateFaceScore(points, quality) {
+function estimateFaceScore(points, quality, sinks = { dom: els.localDom, flaw: els.localFlaw }) {
   const p = (index) => points[index];
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -962,8 +1211,8 @@ function estimateFaceScore(points, quality) {
   const rightMidCheek = p(352);
 
   if (![forehead, chin, leftJaw, rightJaw, nose, noseBase, browCenter, leftEyeOuter, leftEyeInner, leftEyeUpper, leftEyeLower, rightEyeInner, rightEyeOuter, rightEyeUpper, rightEyeLower, mouthLeft, mouthRight, mouthUpper, mouthLower, leftBrow, rightBrow, leftCheek, rightCheek, leftMidCheek, rightMidCheek].every(Boolean)) {
-    els.localDom.textContent = "Partial Face";
-    els.localFlaw.textContent = "Re-center";
+    if (sinks.dom) sinks.dom.textContent = "🧩 Partial";
+    if (sinks.flaw) sinks.flaw.textContent = "📍 Re-center";
     return null;
   }
 
@@ -1012,30 +1261,28 @@ function estimateFaceScore(points, quality) {
     : 0.8;
 
   const metrics = [
-    { label: "Symmetry", value: symmetry, weight: 0.19 },
-    { label: "Jaw", value: jaw, weight: 0.14 },
-    { label: "Cheek", value: cheek, weight: 0.1 },
-    { label: "Eye Balance", value: eyeBalance, weight: 0.12 },
-    { label: "Eye Scale", value: eyeScale, weight: 0.09 },
-    { label: "Canthal", value: canthal, weight: 0.08 },
-    { label: "Eye Spacing", value: eyeSpacing, weight: 0.07 },
-    { label: "Mouth", value: mouth, weight: 0.07 },
-    { label: "Thirds", value: thirds, weight: 0.08 },
-    { label: "Pose", value: pose, weight: 0.04 },
-    { label: "Frame", value: qualityScore, weight: 0.02 }
+    { label: "Symmetry", icon: "⚖️", value: symmetry, weight: 0.19 },
+    { label: "Jaw", icon: "🗿", value: jaw, weight: 0.14 },
+    { label: "Cheek", icon: "💎", value: cheek, weight: 0.1 },
+    { label: "Eye Balance", icon: "👁️", value: eyeBalance, weight: 0.12 },
+    { label: "Eye Scale", icon: "🔍", value: eyeScale, weight: 0.09 },
+    { label: "Canthal", icon: "📐", value: canthal, weight: 0.08 },
+    { label: "Eye Spacing", icon: "↔️", value: eyeSpacing, weight: 0.07 },
+    { label: "Mouth", icon: "🗣️", value: mouth, weight: 0.07 },
+    { label: "Thirds", icon: "📏", value: thirds, weight: 0.08 },
+    { label: "Pose", icon: "🎯", value: pose, weight: 0.04 },
+    { label: "Frame", icon: "🎥", value: qualityScore, weight: 0.02 }
   ];
   const weighted = metrics.reduce((sum, metric) => sum + metric.value * metric.weight, 0);
   const score = clamp(1.2 + weighted * 8.7 + center * 0.35, 1, 9.9);
   const strongest = [...metrics].sort((a, b) => b.value - a.value)[0];
   const weakest = [...metrics].filter((metric) => metric.label !== "Frame").sort((a, b) => a.value - b.value)[0];
-  els.localDom.textContent = strongest?.label || "Balanced";
-  els.localFlaw.textContent = center < 0.45 ? "Re-center" : qualityScore < 0.32 ? "Lighting" : weakest?.label || "None";
+  if (sinks.dom) sinks.dom.textContent = metricLabel(strongest);
+  if (sinks.flaw) sinks.flaw.textContent = center < 0.45 ? "📍 Re-center" : qualityScore < 0.32 ? "💡 Lighting" : metricLabel(weakest);
   return { score, confidence: qualityScore, metrics };
 }
 
-function drawFaceOverlay(points) {
-  const canvas = els.localOverlay;
-  const video = els.arenaVideo;
+function drawFaceOverlay(points, canvas = els.localOverlay, video = els.arenaVideo) {
   if (!canvas || !video.videoWidth || !video.videoHeight) return;
   const rect = canvas.getBoundingClientRect();
   const scale = window.devicePixelRatio || 1;
@@ -1078,13 +1325,33 @@ function averageScore(samples) {
   return list.reduce((sum, value) => sum + value, 0) / list.length;
 }
 
+function metricLabel(metric) {
+  if (!metric) return "✨ Balanced";
+  return `${metric.icon || "✨"} ${metric.label}`;
+}
+
+function getRatingTier(score) {
+  const value = Number(score) || 0;
+  if (value >= 8.8) return { icon: "👑", label: "Mog King" };
+  if (value >= 7.6) return { icon: "💎", label: "Diamond" };
+  if (value >= 6.4) return { icon: "🔥", label: "Mogging" };
+  if (value >= 5.1) return { icon: "⚔️", label: "Contender" };
+  if (value > 0) return { icon: "🧊", label: "Edged" };
+  return { icon: "❌", label: "No Scan" };
+}
+
+function formatRating(score) {
+  const value = Number(score) || 0;
+  return `${getRatingTier(value).icon} ${value.toFixed(1)}`;
+}
+
 async function submitAiScore(forfeit = false) {
   if (!state.match || state.scoreSubmitted) return;
   state.scoreSubmitted = true;
   els.submitScore.disabled = true;
   const score = forfeit ? 0 : state.scoreSamples.length ? Math.max(1, averageScore(state.scoreSamples)) : 0;
   state.localScore = score;
-  els.localScore.textContent = score.toFixed(1);
+  els.localScore.textContent = formatRating(score);
   els.matchStatus.textContent = score > 0
     ? "MediaPipe score submitted. Waiting for opponent result..."
     : "No valid MediaPipe face samples captured. Waiting for opponent result...";
@@ -1119,12 +1386,18 @@ function handleMatchResult(payload) {
   if (state.resultTimer) clearInterval(state.resultTimer);
   stopMatchTimer();
   const { result, profile } = payload;
-  els.remoteScore.textContent = Number(result.peerScore).toFixed(1);
+  const localScore = Number(result.localScore || 0);
+  const peerScore = Number(result.peerScore || 0);
+  const opponent = state.match?.peer?.name || "opponent";
+  els.localScore.textContent = formatRating(localScore);
+  els.remoteScore.textContent = formatRating(peerScore);
+  const rankedText = state.match?.ranked === false ? "Custom match. No ELO change." : `${result.eloDelta >= 0 ? "+" : ""}${result.eloDelta} ELO.`;
   els.matchStatus.textContent = result.outcome === "win"
-    ? `Victory. +${result.eloDelta} ELO.`
+    ? `Victory. ${rankedText}`
     : result.outcome === "loss"
-      ? `Defeat. ${result.eloDelta} ELO.`
-      : "Draw recorded.";
+      ? `Defeat. ${rankedText}`
+      : `Draw recorded. ${rankedText}`;
+  showResultOverlay(result, localScore, peerScore, opponent);
   els.nextRound.disabled = false;
   els.nextRound.textContent = "Rematch";
 
@@ -1133,6 +1406,21 @@ function handleMatchResult(payload) {
     updateProfileUi();
     renderLeaderboard();
   }
+}
+
+function showResultOverlay(result, localScore, peerScore, opponent) {
+  const won = result.outcome === "win";
+  const lost = result.outcome === "loss";
+  els.resultOverlay.hidden = false;
+  els.resultOverlay.classList.toggle("is-win", won);
+  els.resultOverlay.classList.toggle("is-loss", lost);
+  els.resultOverlay.classList.toggle("is-draw", !won && !lost);
+  els.resultKicker.textContent = won ? "MOGGED" : lost ? "EDGED" : "DRAW";
+  els.resultTitle.textContent = won ? `You mogged ${opponent}` : lost ? "You got mogged" : "Even scan";
+  const rankedText = state.match?.ranked === false ? "Custom · no ELO" : `${result.eloDelta >= 0 ? "+" : ""}${result.eloDelta} ELO`;
+  els.resultSummary.textContent = `${formatRating(localScore)} vs ${formatRating(peerScore)} · ${rankedText}`;
+  els.resultLocalScore.textContent = formatRating(localScore);
+  els.resultPeerScore.textContent = formatRating(peerScore);
 }
 
 function startMatchTimer() {
@@ -1240,7 +1528,7 @@ async function renderLeaderboard() {
     <article class="podium-card">
       <span class="podium-rank">${index + 1}</span>
       <strong>${escapeHtml(player.name)}</strong>
-      <span class="rank-meta">${escapeHtml(player.region)} &middot; ${escapeHtml(player.rank)}</span>
+      <span class="rank-meta">${escapeHtml(player.region)} &middot; ${escapeHtml(formatRank(player))}</span>
       <small>${player.elo} ELO</small>
     </article>
   `).join("");
@@ -1250,7 +1538,7 @@ async function renderLeaderboard() {
       <span class="rank-number">#${index + 1}</span>
       <span>
         <strong>${escapeHtml(player.name)}${player.isYou ? " (You)" : ""}</strong>
-        <span class="rank-meta">${escapeHtml(player.region)} &middot; ${escapeHtml(player.rank)} &middot; ${player.wins || 0}W - ${player.losses || 0}L</span>
+        <span class="rank-meta">${escapeHtml(player.region)} &middot; ${escapeHtml(formatRank(player))} &middot; ${player.wins || 0}W - ${player.losses || 0}L</span>
       </span>
       <span class="rank-score">${player.elo} ELO</span>
     </li>
@@ -1269,10 +1557,16 @@ function normalizeLeaderboardPlayer(player) {
   return {
     ...player,
     rank: player.rank || rank.name,
+    rankIcon: player.rankIcon || rank.icon,
     rankKey: player.rankKey || rank.key,
     nextRank: player.nextRank || rank.next?.name || "Maxed",
     rankProgress: player.rankProgress || rank.progress
   };
+}
+
+function formatRank(rank) {
+  if (!rank) return "🔰 Unranked";
+  return `${rank.rankIcon || rank.icon || "🔰"} ${rank.rank || rank.name}`;
 }
 
 function getRank(elo) {
@@ -1334,6 +1628,8 @@ function wireEvents() {
   });
 
   els.enterArena.addEventListener("click", startQueue);
+  els.customsButton.addEventListener("click", openCustoms);
+  els.labButton.addEventListener("click", openLab);
   if (els.leaderboardButton) {
     els.leaderboardButton.addEventListener("click", () => {
       renderLeaderboard();
@@ -1352,8 +1648,23 @@ function wireEvents() {
   els.googleLogout.addEventListener("click", signOutOfGoogle);
   els.queueGoogle.addEventListener("click", signInWithGoogle);
   els.profileForm.addEventListener("submit", saveProfile);
+  els.customHost.addEventListener("click", hostCustomRoom);
+  els.customJoin.addEventListener("click", joinCustomRoom);
+  els.customCopyCode.addEventListener("click", async () => {
+    const code = els.customRoomCode.textContent.trim();
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      els.customStatus.textContent = `Copied room ${code}.`;
+    } catch {
+      els.customStatus.textContent = `Room code: ${code}`;
+    }
+  });
+  els.labStart.addEventListener("click", startLabScan);
+  els.labReset.addEventListener("click", resetLabRating);
 
   els.nextRound.addEventListener("click", startQueue);
+  els.resultNext.addEventListener("click", startQueue);
   els.reportButton.addEventListener("click", () => els.reportDialog.showModal());
 
   els.reportForm.addEventListener("submit", (event) => {
